@@ -1,0 +1,59 @@
+# API del portal de clientes MERCAPITAL
+
+La primera entrega permite invitar a un usuario, completar la verificación por correo y consultar el portafolio de una cuenta vinculada. Incluye contratos para React y Kotlin, adaptadores de Postmark y Salesforce, migraciones SQL y pruebas con PostgreSQL real.
+
+## Arranque local
+
+Requisitos: Node.js de `.nvmrc`, npm y Docker Compose v2. Ejecutar desde la raíz. El inicializador genera claves aleatorias y escribe un archivo `.env` privado. Conserva un archivo existente. Compose levanta únicamente PostgreSQL 17 en `127.0.0.1:5434`.
+
+```sh
+nvm install
+nvm use
+node scripts/init-local.mjs
+npm ci
+docker compose up -d --wait
+npm run migrate
+npm run typecheck
+npm test
+npm start
+```
+
+Quien ya disponga de PostgreSQL 17 local puede omitir Compose, crear una base vacía y ajustar `DATABASE_URL` y `TEST_DATABASE_URL` en `.env`. Las pruebas crean, migran y eliminan su propio esquema aleatorio. El rol de pruebas necesita permiso para crear esquemas. `npm test` compila primero. Para compilar por separado, ejecutar `npm run build`.
+
+En otra terminal, aprovisionar una identidad ficticia y comprobar disponibilidad.
+
+```sh
+npm run admin -- invite demo@example.test DEMO-A
+curl --fail http://127.0.0.1:3000/api/v1/health
+```
+
+En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un archivo privado de `.dev-mail/` con destinatario, propósito y valor. Abrir el mensaje de invitación localmente y usar su valor con `POST /auth/invitation/accept`. Después, usar `POST /auth/login` y verificar el código del siguiente mensaje. `DEMO-A` dispone de un corte y tres posiciones ficticias. Una cuenta autorizada sin corte devuelve 404. El contrato descargable de desarrollo se encuentra en `http://127.0.0.1:3000/api/v1/openapi.json`.
+
+## Componentes y dependencias
+
+| Componente | Función y decisión |
+| --- | --- |
+| NestJS 11, plataforma Express 5, RxJS y reflect-metadata | Controladores, inyección y guard global. Nest 11 requiere Node 20 o posterior. La versión fijada para este proyecto es Node 24 LTS. [Nest](https://docs.nestjs.com/migration-guide) · [Node](https://nodejs.org/en/download) |
+| TypeScript y tipos de Node, Express y pg | Compilación estricta y comprobación sin emitir archivos. |
+| class-validator y class-transformer | DTOs con rechazo de propiedades desconocidas y conversión explícita de la paginación. [ValidationPipe](https://docs.nestjs.com/techniques/validation) |
+| pg y node-pg-migrate | Pool y SQL parametrizado, migraciones SQL versionadas con una CLI independiente. Se incluye el migrador en el artefacto para operar sin instalar paquetes en producción. [Pool](https://node-postgres.com/apis/pool) · [Migrador](https://github.com/salsita/node-pg-migrate) |
+| argon2 | Implementación nativa de Argon2id, verificación y actualización de parámetros durante el login. [node-argon2](https://github.com/ranisalt/node-argon2) |
+| Helmet | Cabeceras HTTP de seguridad sobre Express. [Helmet](https://helmetjs.github.io/) |
+| Node estándar | HTTPS con fetch, aleatoriedad y HMAC con crypto, streams para PDFs, pruebas con node:test. La API HTTPS de Postmark permite verificar el estado HTTP y el código estructurado del proveedor, limitar el tiempo y controlar seguimiento por mensaje. [Postmark](https://postmarkapp.com/developer/api/email-api) |
+
+## Seguridad y alcance
+
+- El aprovisionamiento está restringido a la CLI del operador. `invite` puede renovar una invitación pendiente. `link`, `unlink` y `deactivate` administran autorizaciones por usuario. Ejemplo: `npm run admin -- unlink demo@example.test DEMO-A`.
+- Las contraseñas usan Argon2id con 19 MiB, dos iteraciones y paralelismo uno. El hash se actualiza después de verificar una contraseña con parámetros antiguos. Medir latencia y memoria en el hardware de destino antes de ajustar. [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- OTP de seis dígitos, válido cinco minutos y con cinco intentos. El reenvío reemplaza código y desafío dentro de una ventana absoluta de quince minutos. El HMAC vincula cada código al desafío mediante un secreto externo. El consumo SQL y la emisión de sesión comparten transacción. El OTP por correo proporciona un segundo paso operativo. Carece de resistencia al phishing y por sí solo no acredita cumplimiento regulatorio. [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html)
+- PostgreSQL limita por acción, IP y cuenta. En una ventana de una hora se permiten inicialmente seis peticiones por cuenta y treinta por IP. A partir del umbral, cada nueva petición admitida activa una espera creciente desde 15 segundos hasta 32 minutos. Las peticiones rechazadas durante la espera conservan el vencimiento.
+- Invitación y recuperación usan tokens aleatorios de 256 bits, hash SHA-256, propósito específico y caducidad de treinta minutos. La recuperación responde 202 de manera uniforme y una cola de PostgreSQL desacopla el tiempo de envío. Un rechazo de Postmark genera un evento de auditoría de recuperación. El usuario puede iniciar una nueva solicitud. El login y la invitación confirman su transacción al aceptar Postmark el envío.
+- Los access y refresh tokens son opacos y se guardan como hashes. El acceso dura diez minutos. La familia tiene una vida absoluta de treinta días. Cada rotación sustituye ambas credenciales. Se conserva el hash del refresh usado para detectar reutilización y revocar la familia. El cambio o recuperación de contraseña revoca todas las sesiones. Un trigger hace permanente esa revocación al desactivar un usuario, incluso si luego se reactiva.
+- La API valida sesión y usuario en cada ruta protegida. El portafolio requiere además una vinculación vigente y filtra por la misma cuenta en origen. Los importes y la moneda proceden de Salesforce. Las cifras se conservan como texto decimal, incluso si la fuente transmite un número JSON.
+- Portafolio es el módulo financiero publicado. La entrega incluye la reserva idempotente de solicitudes y el lector acotado de PDF como componentes internos probados. Las rutas públicas de estados de cuenta, operaciones, solicitudes y asesor corresponden a la segunda iteración.
+
+## Guías
+
+- [Contrato OpenAPI](docs/openapi.json) y [guía de integración React y Kotlin](docs/clientes.md).
+- [Operación en Ubuntu, artefacto, respaldos y restauración](ops/OPERACION.md).
+- [Configuración pendiente y criterios para la segunda entrega](PENDIENTES_INTEGRACION.md).

@@ -1,0 +1,74 @@
+# Integración de clientes
+
+Todas las rutas de esta guía usan el prefijo `/api/v1`. Enviar los cuerpos POST como JSON. Los errores contienen `code` y `requestId`. Para soporte, conservar el identificador de la petición y el estado HTTP. El contrato formal incluye los cuerpos, parámetros y respuestas por operación. [OpenAPI](openapi.json)
+
+## Invitación y recuperación
+
+La aplicación web debe implementar `/auth/invite` y `/auth/recover`. El enlace recibido contiene el token en el fragmento `#token=…`. Leerlo en memoria, retirarlo de la barra con `history.replaceState` y excluir estas pantallas de analítica y captura de sesiones. El usuario introduce su contraseña de 12 a 128 caracteres y confirma el formulario. Enviar `{token, password}` a `POST /auth/invitation/accept` o `POST /auth/password/reset` según la pantalla. Una respuesta 204 permite volver al login. Para solicitar recuperación, enviar `{email}` a `POST /auth/password/recover` y mostrar el mismo mensaje al recibir 202.
+
+## React web
+
+Alojar la web y la API en el mismo sitio HTTPS, en un origen compartido o en subdominios del mismo sitio. Registrar el origen exacto de React en `WEB_ORIGINS`. Su primer elemento determina el origen de los enlaces enviados por correo. Durante desarrollo usar el mismo nombre de host en ambas URLs o un proxy local HTTPS para que el navegador pueda enviar las cookies Secure.
+
+```js
+const api = '/api/v1';
+async function post(path, body) {
+  const response = await fetch(api + path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) throw await response.json();
+  return response.status === 204 ? undefined : response.json();
+}
+
+const { challenge } = await post('/auth/login', { email, password, client: 'web' });
+// Tras recibir el correo y recoger el código en la segunda pantalla:
+await post('/auth/otp/verify', { challenge, code });
+```
+
+Mantener el desafío en memoria. `POST /auth/otp/resend` recibe `{challenge}` y devuelve un nuevo desafío. Sustituir el anterior. Tras verificar, el navegador recibe cookies `__Host-mc_access` y `__Host-mc_refresh`, ambas Secure, HttpOnly, SameSite=Strict, host-only y con Path=/. La aplicación usa `credentials: 'include'` también para las lecturas. Las credenciales de sesión web se conservan exclusivamente en esas cookies.
+
+La prevención CSRF combina SameSite=Strict, validación exacta de Origin en escrituras con cookies, POST JSON y CORS con orígenes específicos. Las mutaciones con cookies requieren Origin incluso si la web y API comparten host. El navegador gestiona esta cabecera. Una topología cross-site requeriría aprobar el diseño alternativo, incluir protección CSRF mediante token y verificar políticas de cookies de terceros antes de cambiar SameSite. Para el diseño entregado se requiere mismo sitio.
+
+Después de un 401 por caducidad, renovar con `POST /auth/refresh` y cuerpo `{}`. Coordinar una única renovación en curso también entre pestañas, por ejemplo con Web Locks. Con una segunda pestaña, comprobar primero si la otra ya renovó. Un refresh duplicado revoca la familia. Ante respuesta de renovación perdida, iniciar sesión de nuevo. Para salir, enviar `{}` a `POST /auth/logout` o `POST /auth/logout-all`.
+
+## Android nativo
+
+1. Enviar `POST /auth/login` con `{email, password, client: "android"}`. La respuesta contiene el desafío temporal.
+2. Recoger el OTP como texto para preservar ceros iniciales. Enviar `{challenge, code}` a `POST /auth/otp/verify`. Solo después del 200 habrá `accessToken`, `refreshToken` y `expiresIn` en segundos.
+3. Adjuntar `Authorization: Bearer <accessToken>` a las rutas protegidas. Mantener el access token en memoria y cifrar el refresh token con una clave no exportable de Android Keystore. Excluirlo de copias de seguridad y telemetría. [Android Keystore](https://developer.android.com/privacy-and-security/keystore)
+4. Renovar con `POST /auth/refresh` y `{refreshToken}`. Serializar esta operación con un mutex en el repositorio de autenticación y sustituir ambos tokens antes de liberar a los consumidores. Tratar una respuesta perdida o un 401 en la renovación como motivo para pedir login. Borrar los secretos locales al cerrar sesión.
+5. Para cambiar contraseña usar `POST /auth/password/change` con `{currentPassword, password}` y la sesión actual. Un 204 requiere un nuevo login en todos los dispositivos.
+
+## Selección de cuenta y portafolio
+
+Consultar `GET /accounts` para obtener los identificadores autorizados. Hay hasta 50 por página, con `after=nextAfter`. Luego consultar `GET /accounts/{accountId}/portfolio?limit=25`. El máximo es 50 posiciones. Para navegar posiciones, conservar el `cut` que devolvió la primera página y enviar `cut` y `after=nextAfter`. Los cortes se ordenan de más reciente a más antiguo, hasta 25 por página. `beforeCut=nextBeforeCut` obtiene la siguiente página de fechas. Un cursor nulo marca el final.
+
+```json
+{
+  "cut": "2026-01-31T23:59:59.000Z",
+  "availableCuts": ["2026-01-31T23:59:59.000Z"],
+  "nextBeforeCut": null,
+  "total": {"amount": "1492.60", "currency": "USD"},
+  "positions": [{
+    "id": "000000000000001", "instrument": "DEMO-BONO",
+    "name": "Bono de ejemplo", "category": "fixedIncome",
+    "value": {"amount": "1250.00", "currency": "USD"}
+  }],
+  "nextAfter": "000000000000001"
+}
+```
+
+Este ejemplo corresponde a una página de una posición. Las fechas son instantes UTC, ISO-8601 con `Z`. Mostrar la zona de presentación acordada con negocio. En Kotlin, interpretar `amount` directamente con `BigDecimal(String)`. En React, conservar el texto decimal durante la presentación. La API entrega clasificaciones `fixedIncome`, `equity` y `cash`.
+
+| Respuesta | Comportamiento del cliente |
+| --- | --- |
+| 400 INVALID_REQUEST | Corregir el cuerpo o los filtros. |
+| 401 UNAUTHORIZED | Solicitar credenciales válidas o renovar una vez, según la etapa. |
+| 403 ACCOUNT_FORBIDDEN | Actualizar la selección de cuentas autorizadas. |
+| 404 PORTFOLIO_NO_DATA | Mostrar que no hay corte disponible. |
+| 429 RATE_LIMIT | Indicar que debe esperar antes de repetir la acción. |
+| 503 SALESFORCE_UNAVAILABLE | Mostrar indisponibilidad temporal. Conservar el estado de error y el requestId. |
+| 503 MAIL_UNAVAILABLE | Permitir iniciar de nuevo el paso de envío. |

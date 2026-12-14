@@ -1,0 +1,25 @@
+[Unit]
+Description=API del portal MERCAPITAL
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=mercapital
+Group=mercapital
+WorkingDirectory=/opt/mercapital/current
+EnvironmentFile=/etc/mercapital/api.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=25
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

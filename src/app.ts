@@ -1,0 +1,178 @@
+import 'reflect-metadata';
+import {
+  ArgumentsHost,
+  Catch,
+  NotFoundException,
+  Controller,
+  ExceptionFilter,
+  Get,
+  HttpException,
+  Module,
+  ValidationPipe,
+} from '@nestjs/common';
+import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { json, Request, Response, NextFunction } from 'express';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import helmet from 'helmet';
+import { Config } from './config';
+import { Database } from './database';
+import { AuthController } from './auth/controller';
+import { OtpLogin } from './auth/otp';
+import { Passwords } from './auth/passwords';
+import { Limits } from './auth/limits';
+import { Mail, MockMail, PostmarkMail } from './mail/mail';
+import { Sessions } from './sessions/sessions';
+import { AccessGuard, Public } from './sessions/http';
+import { AccountsController } from './authorization/controller';
+import { Accounts } from './authorization/accounts';
+import { PortfolioController } from './portfolio/controller';
+import { PortfolioSource } from './portfolio/portfolio';
+import { MockPortfolio } from './salesforce/mock';
+import { SalesforcePortfolio } from './salesforce/real';
+import { SalesforceTransport } from './salesforce/transport';
+import { Submissions } from './requests/submissions';
+
+@Controller('health')
+class Health {
+  constructor(private readonly db: Database) {}
+  @Public()
+  @Get()
+  async check() {
+    try {
+      await this.db.pool.query('SELECT 1');
+    } catch {
+      throw new HttpException('UNAVAILABLE', 503);
+    }
+    return { status: 'ok' };
+  }
+}
+
+@Controller()
+class ApiContract {
+  constructor(private readonly config: Config) {}
+  @Public()
+  @Get('openapi.json')
+  async spec() {
+    if (this.config.production) throw new NotFoundException();
+    return JSON.parse(await readFile(join(__dirname, '../docs/openapi.json'), 'utf8'));
+  }
+}
+
+@Module({
+  controllers: [AccountsController, ApiContract, Health, AuthController, PortfolioController],
+  providers: [
+    Config,
+    Database,
+    Limits,
+    Sessions,
+    OtpLogin,
+    Passwords,
+    Accounts,
+    SalesforceTransport,
+    Submissions,
+    {
+      provide: Mail,
+      inject: [Config],
+      useFactory: (c: Config) => (c.mail === 'mock' ? new MockMail() : new PostmarkMail(c)),
+    },
+    {
+      provide: PortfolioSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockPortfolio() : new SalesforcePortfolio(c, t),
+    },
+    { provide: APP_GUARD, useClass: AccessGuard },
+  ],
+})
+export class AppModule {}
+
+const codes: Record<number, string> = {
+  400: 'INVALID_REQUEST',
+  401: 'UNAUTHORIZED',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE',
+  429: 'RATE_LIMIT',
+  503: 'UNAVAILABLE',
+};
+const domainCodes = new Set([
+  'ORIGIN_DENIED',
+  'JSON_REQUIRED',
+  'ACCOUNT_FORBIDDEN',
+  'PORTFOLIO_NO_DATA',
+  'SALESFORCE_UNAVAILABLE',
+  'MAIL_UNAVAILABLE',
+  'RATE_LIMIT',
+  'IDEMPOTENCY_CONFLICT',
+  'SUBMISSION_PENDING',
+  'SUBMISSION_UNCONFIRMED',
+]);
+@Catch()
+class Errors implements ExceptionFilter {
+  catch(error: unknown, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<Response>();
+    let status = 500;
+    if (error instanceof HttpException) status = error.getStatus();
+    else if (error instanceof Error && 'type' in error && error.type === 'entity.too.large')
+      status = 413;
+    const code =
+      error instanceof HttpException && domainCodes.has(error.message)
+        ? error.message
+        : (codes[status] ?? 'INTERNAL_ERROR');
+    res.status(status).json({ code, requestId: res.locals.requestId });
+  }
+}
+
+export async function buildApp() {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: false,
+    abortOnError: false,
+    bodyParser: false,
+  });
+  const config = app.get(Config);
+  app.set('trust proxy', 'loopback');
+  app.disable('x-powered-by');
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestId = randomUUID();
+    res.locals.requestId = requestId;
+    res.set({ 'X-Request-Id': requestId, 'Cache-Control': 'no-store' });
+    const start = Date.now();
+    // Serialización por lista permitida: jamás pasar Request, cabeceras, URL ni errores al logger.
+    res.on('finish', () =>
+      console.log(
+        JSON.stringify({
+          event: 'http',
+          requestId,
+          status: res.statusCode,
+          durationMs: Date.now() - start,
+        }),
+      ),
+    );
+    next();
+  });
+  app.use(helmet());
+  app.enableCors({
+    origin: config.origins,
+    credentials: true,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
+    exposedHeaders: ['X-Request-Id'],
+  });
+  app.use(json({ limit: '16kb', strict: true }));
+  app.setGlobalPrefix('api/v1');
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      forbidUnknownValues: true,
+      transform: true,
+      validationError: { target: false, value: false },
+    }),
+  );
+  app.useGlobalFilters(new Errors());
+  return app;
+}

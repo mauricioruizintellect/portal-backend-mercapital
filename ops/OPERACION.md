@@ -1,0 +1,54 @@
+# Operación en Ubuntu 24.04
+
+Las configuraciones de esta carpeta son plantillas para una ventana de despliegue autorizada. Las comprobaciones del repositorio se ejecutan en desarrollo local.
+
+## Construir el artefacto fuera de producción
+
+Usar un constructor Ubuntu 24.04 con la misma arquitectura y libc que Box4Data. Instalar la versión indicada en `.nvmrc`. Argon2 contiene código nativo. Conservar versión de npm, revisión Git y SHA-256 junto con cada release. Ejecutar la suite contra PostgreSQL 17 en el constructor y luego empaquetar en una ruta disponible.
+
+```sh
+npm ci
+npm run typecheck
+npm test
+bash ops/build-release.sh /tmp/mercapital-api.tar.gz
+sha256sum /tmp/mercapital-api.tar.gz
+```
+
+La prueba requiere `TEST_DATABASE_URL` apuntando a una base local dedicada al desarrollo. El script usa un directorio temporal, compila TypeScript, conserva dependencias operativas del lockfile, prueba la carga de Argon2 y fija orden, tiempos y propietarios en el archivo tar. El release contiene `dist`, `node_modules`, migraciones y contrato. Copiarlo únicamente tras verificar el checksum por un canal de confianza. Probar el mismo artefacto en preproducción.
+
+## Proceso y base local
+
+- Crear usuario de sistema `mercapital` sin shell interactivo. El operador controla los releases bajo `/opt/mercapital/releases/<revision>` y el enlace `/opt/mercapital/current`. Conceder al servicio lectura y ejecución. Reservar la escritura del release y la administración de usuarios para el operador.
+- Guardar variables en `/etc/mercapital/api.env`, propiedad de root con modo 0600, para que systemd las cargue. Usar `NODE_ENV=production`, `PORT=3000`, `MAIL_PROVIDER=postmark`, `SALESFORCE_PROVIDER=real` y completar los valores del documento de pendientes. Para la CLI interactiva usar una identidad de operador y un archivo de entorno independiente. Evitar credenciales en argumentos de shell, logs o historial.
+- PostgreSQL debe escuchar en `127.0.0.1`. Restringir `pg_hba.conf` a la base y los roles locales con `scram-sha-256`. Mantener TCP 5432 inaccesible en la red y reservar acceso administrativo local. En producción el validador exige una URI local sin parámetros de conexión adicionales.
+- Usar un rol propietario de migraciones y un rol de aplicación con LOGIN, sin privilegios DDL, superusuario ni creación de bases. El runtime requiere lectura de usuarios y actualización de `password_hash`, lectura de los enlaces y DML en desafíos, contraseñas temporales, cola, sesiones, refresh, límites y reservas idempotentes. Para auditoría, conceder INSERT y los permisos de secuencia necesarios. La CLI administrativa requiere adicionalmente alta de usuario, actualización de estado y edición de enlaces. Conservar esas facultades en el rol de operador.
+- Aplicar las migraciones explícitamente desde el release con las credenciales del propietario. Ejemplo para el operador: `node --env-file=/etc/mercapital/migrate.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up`. El servicio comprueba el esquema al iniciar.
+- Instalar y revisar la unidad [mercapital.service](mercapital.service). Confirmar la ruta de Node en ExecStart. Validar la unidad con `systemd-analyze verify`. Activar en la ventana de despliegue autorizada. El proceso escucha en `127.0.0.1` y systemd lo reinicia al fallar.
+- Adaptar [nginx.conf](nginx.conf), certificados y nombre del host. Validar con `nginx -t`. Nginx termina TLS y sobrescribe X-Forwarded-For con la dirección del par. La aplicación confía exclusivamente en proxies loopback. Si se añade otro proxy, revisar primero la cadena de confianza y los límites por IP. Restringir el acceso a otras cuentas de sistema locales.
+- Verificar `GET /api/v1/health` por loopback y HTTPS. Validar rechazo de una sesión revocada y acceso denegado a la especificación en producción. Para volver a un release anterior, confirmar primero su compatibilidad con el esquema vigente. Conservar las migraciones aplicadas.
+
+## Límites y supervisión
+
+El pool admite ocho conexiones por proceso, con dos segundos para conectar, treinta segundos para liberar conexiones ociosas, cinco segundos de statement timeout, tres de lock timeout y diez en transacción ociosa. El despliegue preliminar usa un proceso de aplicación. El número total de conexiones debe incluir CLI, respaldo y margen administrativo.
+
+Los cuerpos JSON de entrada admiten 16 KiB. El transporte Salesforce limita cada respuesta JSON a 512 KiB y cada petición a tres segundos. Admite hasta cinco páginas internas por consulta, con un reintento de lectura ante determinados fallos transitorios. Para 429 respeta Retry-After hasta un segundo y devuelve 503 cuando la espera indicada es mayor. El lector preparado para PDF transmite chunks con backpressure y tope real de 8 MiB incluso si falta Content-Length. La descarga y la selección del documento se conectarán en la segunda etapa.
+
+Consultar eventos estructurados con `journalctl -u mercapital`. Las peticiones registran requestId, estado y duración. Revisar tasas de 401, 429 y 503 y eventos de reutilización o de fallo de entrega en `audit_events`. Monitorizar espacio de PostgreSQL, latencia, cola de recuperación y copias. Programar limpieza de registros vencidos conforme a retención aprobada. Los hashes de refresh deben mantenerse hasta el vencimiento absoluto de la familia para poder detectar reutilización. Las reservas idempotentes requieren política de conciliación y retención antes de activar solicitudes.
+
+## Respaldo y ensayo de restauración
+
+Usar clientes PostgreSQL 17, un rol dedicado de respaldo con lectura de todas las tablas y credenciales en archivos de servicio/libpq de permisos 0600. Los dos perfiles de ejemplo son `portal_backup` y `portal_restore_test`. El segundo debe apuntar a una base **nueva y aislada**, sin procesos de API o correo. Crear previamente los roles y esquemas de destino según el plan aprobado. Ejemplo para un directorio de respaldo privado ya creado.
+
+```sh
+umask 077
+dump_path="/var/backups/mercapital/portal-$(date -u +%Y%m%dT%H%M%SZ).dump"
+PGSERVICE=portal_backup pg_dump --format=custom --no-owner --file="$dump_path"
+pg_restore --list "$dump_path" > "$dump_path.list"
+sha256sum "$dump_path" > "$dump_path.sha256"
+sha256sum --check "$dump_path.sha256"
+pg_restore --dbname='service=portal_restore_test' --single-transaction --exit-on-error --no-owner --no-acl "$dump_path"
+```
+
+Cifrar la copia, transferirla a almacenamiento independiente de la instancia y limitar acceso a los responsables de recuperación. Guardar también la definición de roles y permisos, configuración, referencias de secretos y artefactos según el plan de recuperación. Los secretos y claves de cifrado requieren custodia separada. Un `pg_dump` cubre una base. [PostgreSQL pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
+
+En el ensayo, comprobar conteos y última migración, restablecer permisos mínimos y medir tiempo de recuperación. Antes de poner una base restaurada en servicio, revocar todas sus sesiones, descartar desafíos OTP, tokens de contraseña y cola de recuperación restaurados. Reconciliar estado activo de usuarios, hashes de contraseña y vinculaciones con los cambios posteriores al respaldo. Exigir recuperación de contraseña si no se puede verificar su vigencia. Conciliar también las reservas de solicitudes con Salesforce para evitar repetir una escritura anterior. Probar autorización por cuenta y dejar constancia de RPO/RTO observados. Coordinar el cambio de tráfico únicamente tras la validación del operador.
