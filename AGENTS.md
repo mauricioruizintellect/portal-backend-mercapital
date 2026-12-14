@@ -32,3 +32,4 @@ Escribe código **simple, explícito y fácil de leer**:
 4. Mantén actualizado `PENDIENTES_INTEGRACION.md` con credenciales, mapeos de Salesforce, configuración DNS/Postmark y datos del servidor Box4Data pendientes.
 5. No apliques cambios en servidores reales ni ejecutes despliegues sin autorización explícita.
 6. Al cerrar una etapa, indica qué se implementó, qué se probó, qué limitaciones quedan y cuál es el siguiente paso.
+7. crea siempre una rama feature/funcionalidadOpaso
