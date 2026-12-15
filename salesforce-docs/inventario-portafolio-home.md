@@ -136,3 +136,38 @@ Los dos componentes consultan **Portafolio_EECC__c** con `Portafolio_Corte__c` i
 | Mes de corte y anterior | `corteYAnterior[]` | Filas del mes anterior y del mes del corte. Los pies `totalCapitalCorteYAnterior` y `totalInteresCorteYAnterior` suman capital e interés por separado. |
 | Próximo mes | `proximoMes[]` | Filas del mes siguiente al corte. Los pies `totalCapitalProximoMes` y `totalInteresProximoMes` suman capital e interés por separado. |
 | Vencimientos Mensuales | `resumenMensual[]` | Apex crea tres períodos con `mes` y `anio` a partir de `Portafolio_Corte__c.Corte__c`. Acumula capital e interés en el mes de `Fecha_de_Pago__c`. El LWC dibuja ambos segmentos y muestra su suma sobre cada barra. Un mes sin pagos conserva sus importes en cero. |
+
+## Integración propuesta para el backend NestJS
+
+**Es viable reutilizar los cinco controladores.** Los seis métodos que consumen los LWC son `public static`, reciben `Id accountId` y devuelven datos estructurados. Una clase Apex REST puede invocarlos dentro de Salesforce y entregar JSON a NestJS. La comunidad ya declara esos métodos con `@AuraEnabled`. Para disponer de una dirección HTTP de integración hay que publicar una clase `@RestResource` con un método `@HttpGet`. Las rutas siguientes son una propuesta de solo lectura para el último corte. [Guía oficial de Apex REST](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-rest-intro.html)
+
+### Contrato entre NestJS y Salesforce
+
+Una clase REST y una ruta por pestaña permiten cargar cada vista cuando se abre. Ruta base propuesta: `GET /services/apexrest/mercapital/v1/accounts/{salesforceAccountId}/portafolio/{seccion}`. La clase acepta una lista cerrada de cinco secciones. NestJS consume la ruta desde el servidor con su token OAuth.
+
+| Sección | Método Apex que aporta los datos |
+| --- | --- |
+| `resumen` | `ResumenPortafolioController.getResumen(accountId)` |
+| `renta-fija` | `PortafolioRentaFijaController.getDetalleRentaFija(accountId)` |
+| `renta-variable` | `PortafolioRentaVariableController.getResumenPorEmisor(accountId)` y `getDetalleRentaVariable(accountId)`, en bloques `resumen` y `detalle`. |
+| `liquidez` | `PortafolioLiquidezController.getDetalleLiquidez(accountId)` |
+| `vencimientos` | `PortafolioVencimientosController.getDetalleVencimientos(accountId)` |
+
+La respuesta debería identificar la cuenta consultada y la fecha de corte (`YYYY-MM-DD`), e incluir el contenido de la sección con las propiedades inventariadas. Para Renta Variable y para navegar entre pestañas con un mismo corte, conviene extraer la selección del corte a una función compartida y permitir que la lectura reciba el `corteId` ya resuelto y validado contra la cuenta. Hoy cada método elige el último corte por su cuenta, incluso los dos de Renta Variable. La fecha sola puede corresponder a dos registros. Mantener las firmas que ya usan los LWC permite compartir la lógica de negocio con la comunidad.
+
+### Cuenta autorizada y permisos
+
+1. **NestJS autoriza la cuenta antes de llamar a Salesforce.** En `Portalwebmc`, `src/authorization/accounts.ts` ya valida usuario activo, sesión vigente y vínculo activo en `account_links`. Reutilizar `Accounts.require()` en cada sección. Está pendiente confirmar si el identificador de ese vínculo ya es `Account.Id`. Si es una clave de negocio, resolverla en el servidor a una sola cuenta Salesforce autorizada.
+2. **Apex REST exige un identificador de Account válido y explícito.** Rechazar valores vacíos o de otro tipo de objeto. Con OAuth Client Credentials, Salesforce ejecuta la petición como el usuario técnico. La asociación entre el cliente del portal y su cuenta la conoce NestJS. Reservar el acceso a la clase REST al usuario de integración mediante un permission set y limitar su acceso de lectura a los datos requeridos. [Usuario de integración y Client Credentials](https://developer.salesforce.com/blogs/2024/02/invoke-rest-apis-with-the-salesforce-integration-user-and-oauth-client-credentials)
+3. **Aplicar permisos donde se consulta el dato.** Las cinco clases descargadas están en API 66.0, declaran `without sharing` y sus consultas carecen de `WITH USER_MODE`. Declarar `with sharing` en la nueva clase REST no cambia el modo de ejecución de esos métodos. Para la integración, usar consultas que hagan efectivos los permisos del usuario técnico sobre registros, objetos y campos, también en las relaciones a Emisor. Una opción es extraer la lectura a un servicio compartido con consultas explícitas en modo usuario, conservar los cálculos existentes y probar la comunidad con su perfil real antes de cambiar su acceso a datos. [Reglas de sharing](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-classes-keywords-sharing.html) · [Seguridad de consultas Apex por versión](https://developer.salesforce.com/docs/platform/lwc/guide/apex-security)
+
+### Encaje con el backend existente
+
+| Punto en `Portalwebmc` | Trabajo para el agente NestJS |
+| --- | --- |
+| `src/salesforce/transport.ts` | Reutilizar `SalesforceTransport.authorize()` y añadir una operación para GET de Apex REST con origen fijo y sección permitida. El transporte actual procesa respuestas de Query SOQL, limita cada respuesta a 512 KiB y conserva los decimales desde su representación JSON original. Probar los volúmenes de las tablas de detalle. |
+| `src/portfolio/controller.ts` y `src/portfolio/portfolio.ts` | Añadir lecturas por sección, por ejemplo `GET /api/v1/accounts/:accountId/portfolio/resumen`. Mantener el contrato actual de `GET /api/v1/accounts/:accountId/portfolio`, que ofrece historial y paginación. Los métodos Apex actuales solo aceptan cuenta y devuelven listas completas del último corte. |
+| Fecha, dinero y presentación | `Corte__c` es una fecha de negocio. En las rutas nuevas devolverla como fecha. Exponer importes como cadenas decimales exactas con moneda explícita. Los LWC formatean en USD y los controladores no devuelven moneda por registro. Confirmar USD como moneda de origen o definir el tratamiento multidivisa. Mantener `null` para un rendimiento sin datos. |
+| Sin corte, sin filas y fallo de origen | Para una cuenta autorizada, definir `404 PORTFOLIO_NO_DATA` si carece de corte, y `200` con listas vacías si existe corte sin movimientos o posiciones. Los controladores pueden devolver estructuras inicializadas en ambos casos. Usar la existencia del corte seleccionado para distinguirlos. El transporte debe conservar esa distinción al procesar estados HTTP y reportar por separado la indisponibilidad de Salesforce. |
+
+**Validación en sandbox.** Comparar para una misma cuenta y un mismo corte las cuatro tarjetas y los segmentos de Resumen, el nominal de Renta Fija con una posición vencida, el máximo de precio por emisor en Renta Variable, el saldo de cierre de Liquidez y las tres barras de Vencimientos. Verificar además el rechazo de una cuenta ajena antes de la llamada a Salesforce, la precisión de importes con muchos dígitos y el caso de corte sin posiciones. La revisión es de código y metadatos locales. Publicar la clase REST requiere un despliegue de metadatos en Salesforce, aunque el consumo posterior sea de solo lectura.
