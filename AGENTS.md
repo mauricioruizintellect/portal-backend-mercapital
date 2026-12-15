@@ -33,3 +33,9 @@ Escribe código **simple, explícito y fácil de leer**:
 5. No apliques cambios en servidores reales ni ejecutes despliegues sin autorización explícita.
 6. Al cerrar una etapa, indica qué se implementó, qué se probó, qué limitaciones quedan y cuál es el siguiente paso.
 7. crea siempre una rama feature/funcionalidadOpaso
+
+## Salesforce
+1. tendremos accesos a un ambiente de desarrollo.
+2. tambien tendremos un analisis de campos y mapeos obtenidos desde una comunidad , que es la que se va replicar.
+3. Sobre salesforce el trabajo es de solo lectura.
+4. Si necesitas algo pidemo para descargarlo.
