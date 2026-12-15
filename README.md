@@ -54,6 +54,7 @@ En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un
 
 ## Guías
 
+- [Registro de desarrollos por entrega](docs/desarrollos/README.md).
 - [Contrato OpenAPI](docs/openapi.json) y [guía de integración React y Kotlin](docs/clientes.md).
 - [Operación en Ubuntu, artefacto, respaldos y restauración](ops/OPERACION.md).
 - [Configuración pendiente y criterios para la segunda entrega](PENDIENTES_INTEGRACION.md).
