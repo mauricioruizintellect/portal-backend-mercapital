@@ -1,0 +1,380 @@
+const { before, beforeEach, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomBytes, randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { Pool } = require('pg');
+const { buildApp } = require('../dist/app');
+const { Database } = require('../dist/database');
+const { Passwords } = require('../dist/auth/passwords');
+const { Mail } = require('../dist/mail/mail');
+const { PortfolioSource } = require('../dist/portfolio/portfolio');
+const { Submissions } = require('../dist/requests/submissions');
+const { Sessions } = require('../dist/sessions/sessions');
+const { unavailable } = require('../dist/salesforce/transport');
+
+const schema = 'portal_test_' + randomBytes(12).toString('hex');
+const origin = 'https://portal.example.test';
+const password = 'Clave ficticia de prueba 72';
+const logs = [],
+  mailbox = [];
+let app,
+  admin,
+  db,
+  base,
+  seq = 0;
+const originalLog = console.log;
+
+before(async () => {
+  const target = process.env.TEST_DATABASE_URL;
+  if (!target) throw new Error('Configura TEST_DATABASE_URL para una BD local de pruebas.');
+  const url = new URL(target);
+  if (!['localhost', '127.0.0.1'].includes(url.hostname))
+    throw new Error('Las pruebas requieren PostgreSQL local.');
+  admin = new Pool({ connectionString: target });
+  await admin.query('CREATE SCHEMA ' + schema);
+  url.searchParams.set('options', '-c search_path=' + schema);
+  Object.assign(process.env, {
+    DATABASE_URL: url.href,
+    NODE_ENV: 'test',
+    OTP_SECRET: randomBytes(32).toString('hex'),
+    WEB_ORIGINS: origin,
+    MAIL_PROVIDER: 'mock',
+    SALESFORCE_PROVIDER: 'mock',
+  });
+  execFileSync(
+    process.execPath,
+    ['node_modules/node-pg-migrate/bin/node-pg-migrate.js', 'up', '--schema', schema],
+    { stdio: 'pipe' },
+  );
+  console.log = (...values) => logs.push(values.join(' '));
+  app = await buildApp();
+  app.get(Mail).send = async (to, kind, value) => {
+    mailbox.push({ to, kind, value });
+  };
+  await app.listen(0, '127.0.0.1');
+  db = app.get(Database);
+  base = (await app.getUrl()) + '/api/v1';
+});
+beforeEach(async () => {
+  await db.pool.query('DELETE FROM rate_limits');
+});
+after(async () => {
+  console.log = originalLog;
+  await app?.close();
+  if (admin) {
+    try {
+      await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+    } finally {
+      await admin.end();
+    }
+  }
+});
+async function post(path, body, headers = {}) {
+  return fetch(base + '/auth/' + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+const bearer = (value) => ({ Authorization: 'Bearer ' + value });
+function get(raw, account = 'DEMO-A', query = '') {
+  return fetch(base + '/accounts/' + account + '/portfolio' + query, { headers: bearer(raw) });
+}
+function letter(email, kind) {
+  return mailbox.findLast((m) => m.to === email && m.kind === kind)?.value;
+}
+async function setup(account = 'DEMO-A') {
+  const email = 'fixture' + ++seq + '@example.test';
+  await app.get(Passwords).invite(email, account);
+  const invitation = letter(email, 'invite');
+  const result = await post('invitation/accept', { token: invitation, password });
+  assert.equal(result.status, 204);
+  return email;
+}
+async function login(email, client = 'android', pw = password) {
+  const response = await post(
+    'login',
+    { email, password: pw, client },
+    client === 'web' ? { origin } : {},
+  );
+  assert.equal(response.status, 200);
+  return (await response.json()).challenge;
+}
+async function session(email, pw = password) {
+  const challenge = await login(email, 'android', pw);
+  const result = await post('otp/verify', { challenge, code: letter(email, 'otp') });
+  assert.equal(result.status, 200);
+  return result.json();
+}
+test('invitación de un solo uso, desafío sin acceso y consumo OTP concurrente', async () => {
+  const email = await setup();
+  assert.equal(
+    (await post('invitation/accept', { token: letter(email, 'invite'), password })).status,
+    401,
+  );
+  const challenge = await login(email);
+  assert.equal((await get(challenge)).status, 401);
+  const data = { challenge, code: letter(email, 'otp') };
+  const responses = await Promise.all([post('otp/verify', data), post('otp/verify', data)]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 401]);
+  assert.equal((await post('otp/verify', data)).status, 401);
+});
+test('OTP incorrecto, vencido y sustituido por reenvío', async () => {
+  const email = await setup();
+  const challenge = await login(email);
+  const old = letter(email, 'otp');
+  const bad = old === '000000' ? '000001' : '000000';
+  assert.equal((await post('otp/verify', { challenge, code: bad })).status, 401);
+  const resend = await post('otp/resend', { challenge });
+  assert.equal(resend.status, 200);
+  const fresh = (await resend.json()).challenge;
+  assert.equal((await post('otp/verify', { challenge, code: old })).status, 401);
+  await db.pool.query(
+    "UPDATE otp_challenges SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT id FROM users WHERE email=$1)",
+    [email],
+  );
+  assert.equal(
+    (await post('otp/verify', { challenge: fresh, code: letter(email, 'otp') })).status,
+    401,
+  );
+});
+test('límite de intentos propio del desafío', async () => {
+  const email = await setup();
+  const challenge = await login(email);
+  const code = letter(email, 'otp');
+  for (let i = 0; i < 5; i++) {
+    assert.equal(
+      (await post('otp/verify', { challenge, code: code === '000000' ? '000001' : '000000' }))
+        .status,
+      401,
+    );
+  }
+  assert.equal((await post('otp/verify', { challenge, code })).status, 401);
+});
+test('portafolio acotado, aislamiento entre cuentas y errores del proveedor', async () => {
+  const a = await session(await setup());
+  const b = await session(await setup('DEMO-B'));
+  const linked = await fetch(base + '/accounts', { headers: bearer(b.accessToken) });
+  assert.deepEqual(await linked.json(), { accounts: ['DEMO-B'], nextAfter: null });
+  const denied = await get(b.accessToken);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, 'ACCOUNT_FORBIDDEN');
+  assert.equal((await get(b.accessToken, 'DEMO-B')).status, 404);
+  const response = await get(a.accessToken, 'DEMO-A', '?limit=1');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const first = await response.json();
+  assert.deepEqual(first.total, { amount: '1492.60', currency: 'USD' });
+  assert.equal(first.positions.length, 1);
+  const second = await (
+    await get(a.accessToken, 'DEMO-A', '?after=' + first.nextAfter + '&limit=1')
+  ).json();
+  assert.notEqual(second.positions[0].id, first.positions[0].id);
+  assert.equal((await get(a.accessToken, 'DEMO-A', '?limit=51')).status, 400);
+  assert.equal((await get(a.accessToken, 'DEMO-A', '?unexpected=1')).status, 400);
+  const source = app.get(PortfolioSource);
+  const read = source.read;
+  source.read = async () => {
+    throw unavailable();
+  };
+  try {
+    const failure = await get(a.accessToken);
+    assert.equal(failure.status, 503);
+    assert.deepEqual(Object.keys(await failure.json()).sort(), ['code', 'requestId']);
+  } finally {
+    source.read = read;
+  }
+});
+test('rotación y reutilización revocan solo la familia afectada', async () => {
+  const email = await setup();
+  const original = await session(email);
+  const other = await session(email);
+  const renewed = await post('refresh', { refreshToken: original.refreshToken });
+  assert.equal(renewed.status, 200);
+  const tokens = await renewed.json();
+  assert.notEqual(tokens.refreshToken, original.refreshToken);
+  assert.equal((await get(original.accessToken)).status, 401);
+  assert.equal((await post('refresh', { refreshToken: original.refreshToken })).status, 401);
+  assert.equal((await get(tokens.accessToken)).status, 401);
+  assert.equal((await post('refresh', { refreshToken: tokens.refreshToken })).status, 401);
+  assert.equal((await get(other.accessToken)).status, 200);
+});
+test('recuperación uniforme, cambio y desactivación revocan credenciales', async () => {
+  const email = await setup();
+  const old = await session(email);
+  const ask = await post('password/recover', { email });
+  const unknown = await post('password/recover', { email: 'unknown@example.test' });
+  assert.equal(ask.status, 202);
+  assert.deepEqual(await ask.json(), await unknown.json());
+  await app.get(Passwords).deliverRecovery();
+  const token = letter(email, 'recover');
+  const next = password + '!';
+  assert.equal((await post('password/reset', { token, password: next })).status, 204);
+  assert.equal((await post('password/reset', { token, password: next })).status, 401);
+  assert.equal((await get(old.accessToken)).status, 401);
+  assert.equal((await post('refresh', { refreshToken: old.refreshToken })).status, 401);
+  const current = await session(email, next);
+  assert.equal(
+    (
+      await post(
+        'password/change',
+        { currentPassword: next, password },
+        bearer(current.accessToken),
+      )
+    ).status,
+    204,
+  );
+  assert.equal((await get(current.accessToken)).status, 401);
+  const last = await session(email);
+  await db.pool.query('UPDATE users SET active=false WHERE email=$1', [email]);
+  await db.pool.query('UPDATE users SET active=true WHERE email=$1', [email]);
+  assert.equal((await get(last.accessToken)).status, 401);
+});
+test('web entrega cookies privadas, exige Origin y separa transporte Android', async () => {
+  const email = await setup();
+  const challenge = await login(email, 'web');
+  const res = await post('otp/verify', { challenge, code: letter(email, 'otp') }, { origin });
+  assert.deepEqual(await res.json(), { expiresIn: 600 });
+  const cookies = res.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  for (const c of cookies)
+    for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/'])
+      assert.ok(c.includes(flag));
+  const cookie = cookies.map((c) => c.split(';')[0]).join('; ');
+  assert.equal((await post('refresh', {}, { cookie })).status, 403);
+  assert.equal(
+    (await post('refresh', {}, { cookie, origin: 'https://other.example.test' })).status,
+    403,
+  );
+  const raw = cookies
+    .find((c) => c.startsWith('__Host-mc_refresh'))
+    .split(';')[0]
+    .split('=')[1];
+  assert.equal((await post('refresh', { refreshToken: raw })).status, 401);
+  assert.equal((await post('refresh', {}, { cookie, origin })).status, 200);
+});
+test('cierre individual y global; vinculación desactivada deniega de inmediato', async () => {
+  const email = await setup();
+  const a = await session(email),
+    b = await session(email);
+  assert.equal((await post('logout', {}, bearer(a.accessToken))).status, 204);
+  assert.equal((await get(a.accessToken)).status, 401);
+  assert.equal((await get(b.accessToken)).status, 200);
+  await db.pool.query(
+    'UPDATE account_links SET active=false WHERE user_id=(SELECT id FROM users WHERE email=$1)',
+    [email],
+  );
+  assert.equal((await get(b.accessToken)).status, 403);
+  const c = await session(email);
+  assert.equal((await post('logout-all', {}, bearer(c.accessToken))).status, 204);
+  assert.equal((await get(b.accessToken)).status, 401);
+  assert.equal((await get(c.accessToken)).status, 401);
+});
+test('idempotencia bajo concurrencia y tras una escritura ambigua', async () => {
+  const tokens = await session(await setup());
+  const identity = await app.get(Sessions).authenticate(tokens.accessToken, 'android');
+  const submissions = app.get(Submissions);
+  const key = randomUUID();
+  const body = { subject: 'Consulta ficticia', message: 'Prueba' };
+  let sent = 0;
+  const submit = async () => {
+    sent++;
+    return 'demo-request';
+  };
+  const send = (k = key, payload = body, write = submit) =>
+    submissions.create(identity, 'DEMO-A', k, payload, write);
+  await Promise.allSettled([send(), send()]);
+  assert.equal(await send(), 'demo-request');
+  assert.equal(sent, 1);
+  await assert.rejects(send(key, { ...body, message: 'Otro' }), /IDEMPOTENCY_CONFLICT/);
+  const ambiguous = randomUUID();
+  await assert.rejects(
+    send(ambiguous, body, async () => {
+      throw Error();
+    }),
+    /SUBMISSION_UNCONFIRMED/,
+  );
+  await assert.rejects(send(ambiguous), /SUBMISSION_PENDING/);
+  assert.equal(sent, 1);
+});
+test('DTOs estrictos, rate limit persistente y logs sin credenciales', async () => {
+  assert.equal(
+    (
+      await post(
+        'login',
+        { email: 'a@example.test', password, client: 'web', active: true },
+        { origin },
+      )
+    ).status,
+    400,
+  );
+  for (let i = 0; i < 6; i++)
+    assert.equal((await post('password/recover', { email: 'limited@example.test' })).status, 202);
+  assert.equal((await post('password/recover', { email: 'limited@example.test' })).status, 429);
+  const record = await db.pool.query(
+    'SELECT count(*) AS n FROM rate_limits WHERE blocked_until>now()',
+  );
+  assert.ok(Number(record.rows[0].n) > 0);
+  const out = logs.join('\n');
+  assert.ok(out.includes('requestId'));
+  for (const line of logs)
+    assert.deepEqual(Object.keys(JSON.parse(line)).sort(), [
+      'durationMs',
+      'event',
+      'requestId',
+      'status',
+    ]);
+  for (const secret of [password, ...mailbox.map((m) => m.value)])
+    assert.ok(!out.includes(JSON.stringify(secret)));
+});
+
+test('contrato local, salud y límite de cuerpo con error privado', async () => {
+  const ready = await fetch(base + '/health');
+  assert.deepEqual(await ready.json(), { status: 'ok' });
+  const contract = await (await fetch(base + '/openapi.json')).json();
+  assert.ok(contract.paths['/accounts/{accountId}/portfolio'].get.security.length);
+  const oversized = await post('login', { password: 'a'.repeat(17000) });
+  assert.equal(oversized.status, 413);
+  assert.equal((await oversized.json()).code, 'PAYLOAD_TOO_LARGE');
+});
+test('un rechazo de correo en el login impide emitir el desafío', async () => {
+  const email = await setup();
+  const mail = app.get(Mail);
+  const send = mail.send;
+  mail.send = async () => {
+    throw new (require('@nestjs/common').ServiceUnavailableException)('MAIL_UNAVAILABLE');
+  };
+  try {
+    const denied = await post('login', { email, password, client: 'android' });
+    assert.equal(denied.status, 503);
+    assert.equal((await denied.json()).code, 'MAIL_UNAVAILABLE');
+    const rows = await db.pool.query(
+      'SELECT digest FROM otp_challenges WHERE user_id=(SELECT id FROM users WHERE email=$1)',
+      [email],
+    );
+    assert.equal(rows.rowCount, 0);
+  } finally {
+    mail.send = send;
+  }
+});
+test('el login actualiza parámetros antiguos de Argon2id', async () => {
+  const argon = require('argon2');
+  const email = await setup();
+  await db.pool.query('UPDATE users SET password_hash=$1 WHERE email=$2', [
+    await argon.hash(password, {
+      type: argon.argon2id,
+      memoryCost: 8192,
+      timeCost: 2,
+      parallelism: 1,
+    }),
+    email,
+  ]);
+  await login(email);
+  const updated = await db.pool.query('SELECT password_hash FROM users WHERE email=$1', [email]);
+  assert.equal(
+    argon.needsRehash(
+      updated.rows[0].password_hash,
+      require('../dist/auth/credentials').passwordOptions,
+    ),
+    false,
+  );
+});
