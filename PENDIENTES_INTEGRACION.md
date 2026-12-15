@@ -4,6 +4,8 @@ Registrar aquí decisiones y referencias a la bóveda de secretos. Entregar cred
 
 ## Salesforce
 
+El [análisis del inventario de producción](salesforce-docs/inventario-portafolio-home.md#qué-podemos-replicar-con-acceso-de-solo-lectura) identifica la cabecera `Portafolio_Corte__c`, las posiciones `Portafolio_EECC__c` y las fuentes específicas de liquidez y vencimientos. Para la réplica de Resumen, el primer cotejo en sandbox debe confirmar la relación por Id de corte, la fecha de negocio, la moneda efectiva y el acceso de lectura a las propiedades calculadas por Apex. Solicitar las capturas sintéticas y los metadatos de Resumen indicados en el inventario. La configuración descrita a continuación corresponde al adaptador genérico que ya existe.
+
 | Entrega requerida del administrador | Uso y criterio de aceptación |
 | --- | --- |
 | My Domain del sandbox y producción, versión REST habilitada y app autorizada | Configurar `SF_ORIGIN`, `SF_API_VERSION` y `SALESFORCE_PROVIDER=real`. Comprobar acceso desde el host previsto. |
@@ -40,7 +42,7 @@ Los valores de `classes` son las tres cadenas distintas de clasificación de ori
 
 ## Segunda iteración
 
-1. Validar primero portafolio y correo en sandbox frente a las fuentes reales. Criterios: total y moneda idénticos al origen, aislamiento de cuentas, cortes UTC, expiración/rotación y mensajes entregados sin seguimiento.
+1. Validar primero portafolio y correo en sandbox frente a las fuentes reales. Conciliar por separado capital invertido, liquidez, monto total y rendimiento de Resumen para una misma cuenta y corte. Confirmar moneda, fecha de negocio y su correspondencia con el contrato UTC existente. Verificar aislamiento de cuentas, expiración y rotación de credenciales, y entrega de mensajes sin seguimiento.
 2. **Estados de cuenta.** Obtener el vínculo cuenta → documento y la versión PDF autorizada. Listar los tres documentos existentes más recientes, con fecha e identificador interno. Descargar por identificador, después de consultar la pertenencia en Salesforce. Conectar el lector de `src/documents/pdf.ts` al flujo autorizado con timeout, límite de 8 MiB y cancelación. Enviar `Content-Disposition: attachment`, `application/pdf` y `Cache-Control: no-store`. Mantener privadas las URLs de origen.
 3. **Compras y ventas.** Acordar objeto, cuenta, fecha, tipo, estado, moneda, importe y orden estable. Implementar lectura paginada por cuenta, con filtros de rango y operación. Validar los casos sin historial y de indisponibilidad.
 4. **Servicio al cliente.** Acordar campos obligatorios, relación con el solicitante local y cuenta, estados y clave de correlación externa única. Conectar `Submissions` a la creación autorizada. La API futura recibirá `Idempotency-Key` UUID. Repetir el mismo cuerpo devuelve el identificador consolidado, y cambiarlo devuelve conflicto. Una reserva sin confirmación requiere buscar por correlación en Salesforce antes de resolverla. Listado y detalle requieren filtrar simultáneamente por cuenta y solicitante. El diseño excluye adjuntos y chat.
