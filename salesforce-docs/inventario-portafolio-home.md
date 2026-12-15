@@ -20,7 +20,7 @@ Los seis componentes son Lightning Web Components (LWC). Sus plantillas dibujan 
 
 ## Cuenta, corte y objetos de origen
 
-Cada LWC envía su `recordId` como `accountId`. La vista deja ese atributo sin configurar. Cuando llega vacío, cada controlador obtiene `User.AccountId` del usuario de la sesión. Con la cuenta efectiva, busca en `Portafolio_Corte__c` por `Cuenta__c`, ordena por `Corte__c DESC` y toma **un solo registro**. Si la cuenta tiene varios cortes con la misma fecha más reciente, la consulta carece de un segundo criterio de orden. Los detalles se limitan al `Id` del corte elegido. [Selección de cuenta y corte](../force-app/main/default/classes/ResumenPortafolioController.cls)
+Cada LWC envía su `recordId` como `accountId`. La vista deja ese atributo sin configurar. Cuando llega vacío, cada controlador obtiene `User.AccountId` del usuario de la sesión. Con la cuenta efectiva, busca en `Portafolio_Corte__c` por `Cuenta__c`, ordena por `Corte__c DESC` y toma **un solo registro**. Si la cuenta tiene varios cortes con la misma fecha más reciente, la consulta carece de un segundo criterio de orden. Los detalles se limitan al `Id` del corte elegido. [Selección de cuenta y corte](ResumenPortafolioController.cls)
 
 | Objeto Salesforce | Uso en la página |
 | --- | --- |
@@ -33,7 +33,7 @@ Cada LWC envía su `recordId` como `accountId`. La vista deja ese atributo sin c
 
 ## Resumen
 
-`c:resumenPortafolio` llama a `ResumenPortafolioController.getResumen`. La fecha del título y las cuatro tarjetas se obtienen así. [Plantilla](../force-app/main/default/lwc/resumenPortafolio/resumenPortafolio.html) · [Apex](../force-app/main/default/classes/ResumenPortafolioController.cls)
+`c:resumenPortafolio` llama a `ResumenPortafolioController.getResumen`. La fecha del título y las cuatro tarjetas se obtienen así. [Plantilla](resumenPortafolio/resumenPortafolio.html) · [Apex](ResumenPortafolioController.cls)
 
 | Elemento visible | Propiedad Apex | Campo o cálculo |
 | --- | --- | --- |
@@ -45,9 +45,22 @@ Cada LWC envía su `recordId` como `accountId`. La vista deja ese atributo sin c
 
 El subtotal de renta fija acumula `Portafolio_EECC__c.Monto_Total__c` para posiciones de renta fija con plazo por vencer mayor o igual a cero. El subtotal de renta variable acumula ese campo para las posiciones de renta variable. En cada posición, `Monto_Total__c` toma `x_ValorNominalTotal__c` para renta fija y `Valor_Efectivo__c` en los demás casos. [Fórmula del corte](../force-app/main/default/objects/Portafolio_Corte__c/fields/Monto_Total__c.field-meta.xml) · [Subtotal de renta fija](../force-app/main/default/objects/Portafolio_Corte__c/fields/Monto_Total_Renta_Fija__c.field-meta.xml) · [Subtotal de renta variable](../force-app/main/default/objects/Portafolio_Corte__c/fields/Monto_Total_Renta_Variable__c.field-meta.xml) · [Importe por posición](../force-app/main/default/objects/Portafolio_EECC__c/fields/Monto_Total__c.field-meta.xml)
 
+### Cotejo con el bundle y la clase exportados
+
+El bundle y la clase declaran API 66.0. El LWC invoca `getResumen` mediante `@wire` y pasa `recordId` como cuenta. El método es `@AuraEnabled(cacheable=true)` y la clase declara `without sharing`. El resultado incluye la fecha, cuatro métricas y cuatro listas de segmentos. Omite el identificador del corte, la cuenta y la moneda. El código permite confirmar cómo se construye Resumen en la comunidad. Para consumirlo desde NestJS queda por identificar una lectura autorizada que entregue esos resultados y garantice el alcance por cuenta. [Clase](ResumenPortafolioController.cls) · [Metadatos Apex](ResumenPortafolioController.cls-meta.xml)
+
+| Aspecto | Comportamiento comprobado | Consecuencia para la réplica |
+| --- | --- | --- |
+| Capital y liquidez | Apex lee el capital del corte y delega la liquidez a `PortafolioLiquidezController.calcularLiquidezDisponible(corte.Id)`. Para sumar A+B trata el capital nulo como cero y conserva el nulo original en la propiedad A. | La clase de Liquidez confirma el cálculo de B. Para confirmar la composición de A quedan pendientes los metadatos de la fórmula y los subtotales del corte. |
+| Rendimiento | La descripción del bundle menciona «mediana». El método ejecutado calcula una media ponderada por valor efectivo, aplica el filtro de renta fija vigente y devuelve nulo cuando la suma de pesos es cero. El LWC formatea el valor recibido con dos decimales y añade el signo de porcentaje, sin escalarlo por cien. | Conservar el valor y la unidad entregados por Apex. Cuando es nulo, la pantalla muestra «Sin datos». |
+| Sin cuenta o sin corte | En ambos casos Apex devuelve un objeto con listas vacías. En el LWC, la existencia del objeto activa las tarjetas y el capital ausente activa también el aviso de corte vacío. El formateador muestra `$0` para importes ausentes. Esto también puede ocurrir con un corte existente cuyo capital sea nulo. | Determinar la existencia del corte a partir de la lectura autorizada. Un error del proveedor tiene su propio mensaje y estado. El cero financiero requiere un dato o una regla confirmada de la fuente. |
+| Precisión de los gráficos | El LWC suma con el operador `+` de JavaScript. Con dos segmentos numéricos de 20 y 10 obtiene 30. Con los textos decimales `"20.00"` y `"10.00"`, la misma función concatena y pierde el total. | En React, asegurar la suma decimal exacta antes de formatear importes o calcular participaciones. Preservar el decimal de origen y el contrato de importes como cadenas en la API del portal. |
+
+La referencia visual es una cuadrícula adaptable de cuatro tarjetas, con un ancho mínimo de 180 px por tarjeta. Los gráficos se distribuyen en dos grupos, primero tipo y plazo, luego emisor y sector, con un mínimo de 280 px por tarjeta. Cada anillo mide 180 × 180 px, muestra el total en el centro y lo repite al pie de la leyenda. El color sigue la posición por importe dentro de cada serie. La fecha se presenta como día/mes/año y los importes usan `es-EC` y USD en la presentación. Las capturas de una cuenta sintética permitirán cotejar el resultado con el tema y el ancho de pantalla efectivos. [Plantilla](resumenPortafolio/resumenPortafolio.html) · [Estilos](resumenPortafolio/resumenPortafolio.css) · [Presentación y estados](resumenPortafolio/resumenPortafolio.js) · [Metadatos del bundle](resumenPortafolio/resumenPortafolio.js-meta.xml)
+
 ### Gráficos del resumen
 
-Los cuatro gráficos suman `Portafolio_EECC__c.Monto_Total__c` por grupo. Apex omite importes nulos, etiquetas vacías y posiciones de renta fija con `PlazoVencer__c` nulo o negativo. El LWC recibe `etiqueta` y `valor`, ordena por importe descendente y muestra el total de los segmentos de **ese gráfico**. La participación es el importe del segmento dividido por dicho total, con un decimal. Si el total es cero o negativo, muestra 0 %. [Agrupaciones Apex](../force-app/main/default/classes/ResumenPortafolioController.cls) · [Porcentajes y leyendas](../force-app/main/default/lwc/resumenPortafolio/resumenPortafolio.js)
+Los cuatro gráficos suman `Portafolio_EECC__c.Monto_Total__c` por grupo. Apex omite importes nulos, etiquetas vacías y posiciones de renta fija con `PlazoVencer__c` nulo o negativo. El LWC recibe `etiqueta` y `valor`, ordena por importe descendente y muestra el total de los segmentos de **ese gráfico**. La participación es el importe del segmento dividido por dicho total, con un decimal. Si el total es cero o negativo, muestra 0 %. [Agrupaciones Apex](ResumenPortafolioController.cls) · [Porcentajes y leyendas](resumenPortafolio/resumenPortafolio.js)
 
 | Gráfico | Propiedad Apex | Origen de la etiqueta en cada posición |
 | --- | --- | --- |
@@ -72,7 +85,7 @@ Los cuatro gráficos suman `Portafolio_EECC__c.Monto_Total__c` por grupo. Apex o
 | Valor Nominal Total Renta Fija | `totalValorNominal` | Suma de `x_ValorNominalTotal__c`. |
 | Rendimiento Ponderado Efectivo | `rendimientoPonderado` | Suma de `x_Rendimiento__c × Valor_Efectivo__c` dividida entre la suma de `Valor_Efectivo__c`, para filas con ambos valores. Muestra «Sin datos» si la suma de pesos es cero o negativa. |
 
-**Los importes y rendimientos de renta fija pueden diferir entre pestañas.** El detalle de Renta Fija incluye todas las posiciones de renta fija del corte, incluso las vencidas o sin plazo por vencer. Resumen exige `PlazoVencer__c >= 0` para sus importes y su rendimiento de renta fija. [Consulta del detalle](../force-app/main/default/classes/PortafolioRentaFijaController.cls) · [Regla de Resumen](../force-app/main/default/classes/ResumenPortafolioController.cls)
+**Los importes y rendimientos de renta fija pueden diferir entre pestañas.** El detalle de Renta Fija incluye todas las posiciones de renta fija del corte, incluso las vencidas o sin plazo por vencer. Resumen exige `PlazoVencer__c >= 0` para sus importes y su rendimiento de renta fija. [Consulta del detalle](../force-app/main/default/classes/PortafolioRentaFijaController.cls) · [Regla de Resumen](ResumenPortafolioController.cls)
 
 ## Renta Variable
 
@@ -109,7 +122,7 @@ Los dos componentes consultan **Portafolio_EECC__c** con `Portafolio_Corte__c` i
 
 ## Liquidez
 
-`c:detalleLiquidez` llama a `PortafolioLiquidezController.getDetalleLiquidez`. Muestra `fechaCorte` en el título y una fila por movimiento de **Portafolio_Liquidez__c** en `movimientos[]`. Apex filtra por `Portafolio_Corte__c` y ordena por `Fecha__c` y luego `CreatedDate`, ambos ascendentes. Ese orden determina el movimiento que aporta el saldo inicial. En los cálculos, los importes nulos valen cero. [Plantilla](../force-app/main/default/lwc/detalleLiquidez/detalleLiquidez.html) · [LWC](../force-app/main/default/lwc/detalleLiquidez/detalleLiquidez.js) · [Apex](../force-app/main/default/classes/PortafolioLiquidezController.cls)
+`c:detalleLiquidez` llama a `PortafolioLiquidezController.getDetalleLiquidez`. Muestra `fechaCorte` en el título y una fila por movimiento de **Portafolio_Liquidez__c** en `movimientos[]`. Apex filtra por `Portafolio_Corte__c` y ordena por `Fecha__c` y luego `CreatedDate`, ambos ascendentes. Ese orden determina el movimiento que aporta el saldo inicial. En los cálculos, los importes nulos valen cero. [Plantilla](../force-app/main/default/lwc/detalleLiquidez/detalleLiquidez.html) · [LWC](../force-app/main/default/lwc/detalleLiquidez/detalleLiquidez.js) · [Apex](PortafolioLiquidezController.cls)
 
 | Columna o total | Propiedad Apex | Campo o cálculo |
 | --- | --- | --- |
@@ -122,6 +135,14 @@ Los dos componentes consultan **Portafolio_EECC__c** con `Portafolio_Corte__c` i
 | Total de Débito | `totalDebito` | Suma de `Debito__c` del corte. |
 | Total de Crédito | `totalCredito` | Suma de `Credito__c` del corte. |
 | Total de Liquidez Disponible | `totalLiquidezDisponible` | `Saldo_Anterior__c` del primer movimiento + total de créditos − total de débitos. La tarjeta B de Resumen aplica la misma regla mediante `calcularLiquidezDisponible`; un corte sin movimientos aporta cero. |
+
+### Cotejo del saldo de cierre
+
+La clase exportada confirma que la tarjeta B de Resumen y el total del detalle coinciden para el mismo corte y conjunto de movimientos. Ambas lecturas ordenan por `Fecha__c ASC, CreatedDate ASC`, toman el saldo anterior de la primera fila y acumulan los créditos menos los débitos. El saldo inicial vale cero si falta en la primera fila o si el corte carece de movimientos. El detalle conserva los importes de origen como nulos cuando corresponde. Para calcular saldos y totales, usa cero en su lugar. [Detalle del corte](PortafolioLiquidezController.cls#L39) · [Cálculo de cierre](PortafolioLiquidezController.cls#L70) · [Metadatos Apex](PortafolioLiquidezController.cls-meta.xml)
+
+El saldo mostrado en una fila se calcula con su propio `Saldo_Anterior__c`. El último saldo por fila coincide con el cierre del corte cuando los saldos anteriores son coherentes con los movimientos previos. La clase no reconstruye ni valida esa secuencia. Si coincide la fecha y el instante de creación de las primeras filas, la consulta no especifica un tercer criterio para elegir el saldo inicial. [Cálculo por fila](PortafolioLiquidezController.cls#L46)
+
+Cuando existe un corte vacío, el detalle incluye `fechaCorte`, lista vacía y totales en cero. Si falta la cuenta o el corte, el retorno temprano también trae lista vacía y totales en cero, con la fecha sin asignar. Conviene comprobar la existencia por el Id del corte y usar el mismo Id al comparar las lecturas. El detalle elige el último corte por cuenta de forma independiente y el DTO devuelve la fecha. [Selección de corte](PortafolioLiquidezController.cls#L20) · [Casos de conciliación](conciliacion-resumen-portafolio.md#conciliación-de-liquidez-con-dos-movimientos)
 
 ## Vencimientos
 
@@ -174,7 +195,7 @@ La respuesta debería identificar la cuenta consultada y la fecha de corte (`YYY
 
 ## Qué podemos replicar con acceso de solo lectura
 
-El inventario de producción describe la página que se quiere replicar. En este repositorio están disponibles el informe y el código NestJS. La carpeta `force-app` citada en los apartados anteriores pertenece a la extracción original. La presencia de los mismos campos, versiones de las clases y permisos efectivos en el sandbox sigue pendiente de cotejo.
+El inventario de producción describe la página que se quiere replicar. Para Resumen se cotejaron el controlador y el bundle exportados, además del código NestJS. Los enlaces a `force-app` corresponden a fuentes citadas en la extracción original que aún no están en este directorio. La presencia de los mismos campos, versiones de las clases y permisos efectivos en el sandbox sigue pendiente de cotejo.
 
 | Dato que necesita la pantalla | Qué aporta el inventario | Decisión para la primera réplica |
 | --- | --- | --- |
@@ -192,9 +213,9 @@ El inventario de producción describe la página que se quiere replicar. En este
 
 ### Orden de comprobación en sandbox
 
-1. **Reproducir Resumen con el perfil de cliente.** Solicitar una captura de escritorio y otra móvil de una cuenta sintética, junto con los archivos HTML, JS y CSS del LWC `resumenPortafolio`. Registrar la pestaña que se abre realmente, las etiquetas, el orden de lectura, las leyendas y el estado «Sin datos». El orden configurado de las pestañas y el atributo `activeTab` vacío dejan abierta la comprobación del estado inicial.
-2. **Seguir una sola cuenta y un solo corte.** Solicitar el controlador de Resumen, sus metadatos y la descripción de los campos de corte, posiciones y liquidez usados por esa vista. Confirmar los tipos, las relaciones, la escala y la moneda. Con el permiso de lectura del usuario técnico, identificar qué valores pueden consultarse por Query y qué resultados ya se publican por una interfaz autorizada. Si no existe una lectura del resultado financiero calculado, registrar el valor como pendiente de integración.
+1. **Reproducir Resumen con el perfil de cliente.** Solicitar una captura de escritorio y otra móvil de una cuenta sintética. Registrar la pestaña que se abre realmente, las etiquetas, el orden de lectura, las leyendas y el estado «Sin datos». El orden configurado de las pestañas y el atributo `activeTab` vacío dejan abierta la comprobación del estado inicial.
+2. **Seguir una sola cuenta y un solo corte.** Comparar la tarjeta B con el total de la pestaña Liquidez para el mismo Id de corte. Para cerrar la trazabilidad de A faltan los metadatos de la fórmula y los subtotales del corte. Confirmar los tipos, las relaciones, la escala y la moneda de las posiciones y movimientos. Con el permiso de lectura del usuario técnico, identificar qué valores pueden consultarse por Query y qué resultados ya se publican por una interfaz autorizada. Si no existe una lectura del resultado financiero calculado, registrar el valor como pendiente de integración.
 3. **Conciliar las tarjetas antes de maquetar el resto.** Una prueba sintética discriminante tendría una posición fija vigente de nominal 100, otra fija vencida de nominal 50, una posición variable de valor efectivo 200 y un movimiento con saldo anterior 10, crédito 5 y débito 2. Para una misma moneda y sin otras filas, el inventario predice capital **300**, liquidez **13**, monto total **313** y nominal total del detalle de renta fija **150**. Son expectativas de prueba derivadas del informe. Contrastar cada una con la comunidad y la lectura autorizada del mismo corte. Esta diferencia detecta tanto una tarjeta mal etiquetada como un filtro de vencimiento aplicado a la pestaña equivocada.
 4. **Comprobar los estados que se parecen en pantalla.** Comparar un corte sin movimientos (liquidez cero según la regla documentada), un corte sin ponderación válida («Sin datos»), una cuenta autorizada sin corte y un fallo de lectura. Repetir la comprobación de acceso con dos cuentas sintéticas vinculadas a usuarios distintos. Registrar estado HTTP, sección y resultado esperado sin guardar credenciales ni datos de clientes.
 
-El primer entregable verificable es **una captura de Resumen y una tabla de conciliación de sus cuatro tarjetas para el mismo corte sintético**, con origen, valor mostrado, valor leído, moneda o unidad y diferencias. Esto permite escoger la integración de lectura antes de extender la réplica a las otras cuatro pestañas.
+El primer entregable verificable es **una captura de Resumen y una tabla de conciliación para el mismo corte sintético**. La ficha incluye expectativas para las cuatro tarjetas y las cuatro series, con columnas para registrar el valor observado y el valor leído. [Ficha de conciliación](conciliacion-resumen-portafolio.md)

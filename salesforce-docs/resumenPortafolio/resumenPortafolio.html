@@ -1,0 +1,256 @@
+<template>
+  <div class="contenedor">
+    <h1 class="titulo">{tituloFormateado}</h1>
+
+    <template if:true={isLoading}>
+      <lightning-spinner
+        alternative-text="Cargando"
+        size="small"
+      ></lightning-spinner>
+    </template>
+
+    <template if:true={error}>
+      <p class="mensaje-error">{error}</p>
+    </template>
+
+    <template if:true={mostrarVacio}>
+      <p class="mensaje-vacio">
+        Aún no hay un corte de portafolio disponible para esta cuenta.
+      </p>
+    </template>
+
+    <template if:true={tieneResumen}>
+      <div class="tarjetas">
+        <div class="tarjeta-metrica">
+          <p class="etiqueta-metrica">Total Capital Invertido (A)</p>
+          <p class="valor-metrica">{capitalInvertidoFormateado}</p>
+        </div>
+        <div class="tarjeta-metrica">
+          <p class="etiqueta-metrica">(+/-) Liquidez Disponible (B)</p>
+          <p class="valor-metrica">{liquidezDisponibleFormateada}</p>
+        </div>
+        <div class="tarjeta-metrica">
+          <p class="etiqueta-metrica">Monto Total (A+B)</p>
+          <p class="valor-metrica">{montoTotalFormateado}</p>
+        </div>
+        <div class="tarjeta-metrica">
+          <p class="etiqueta-metrica">Rendimiento Ponderado Efectivo</p>
+          <p class="valor-metrica">{rendimientoFormateado}</p>
+          <p class="nota-metrica">(renta fija)</p>
+        </div>
+      </div>
+
+      <div class="donuts">
+        <div class="tarjeta-donut">
+          <p class="titulo-donut">Portafolio por tipo</p>
+          <div class="donut-contenedor">
+            <svg viewBox="0 0 200 200" class="donut-svg">
+              <g transform="rotate(-90 100 100)">
+                <template for:each={porTipo.items} for:item="item">
+                  <circle
+                    key={item.key}
+                    cx="100"
+                    cy="100"
+                    r="80"
+                    fill="none"
+                    stroke={item.color}
+                    stroke-width="36"
+                    stroke-dasharray={item.dasharray}
+                    stroke-dashoffset={item.dashoffset}
+                    class="donut-segmento"
+                    data-tooltip={item.tooltip}
+                    onmouseenter={handleSegmentoMouseEnter}
+                    onmousemove={handleSegmentoMouseMove}
+                    onmouseleave={handleSegmentoMouseLeave}
+                  ></circle>
+                </template>
+              </g>
+            </svg>
+            <div class="donut-centro">
+              <span>{porTipo.total}</span>
+            </div>
+          </div>
+          <ul class="leyenda">
+            <template for:each={porTipo.items} for:item="item">
+              <li
+                key={item.key}
+                data-tooltip={item.tooltip}
+                onmouseenter={handleSegmentoMouseEnter}
+                onmousemove={handleSegmentoMouseMove}
+                onmouseleave={handleSegmentoMouseLeave}
+              >
+                <span class="punto" style={item.colorStyle}></span>
+                <span class="leyenda-etiqueta">{item.etiqueta}</span>
+                <span class="leyenda-monto">{item.valor}</span>
+                <span class="leyenda-valor">{item.porcentaje}%</span>
+              </li>
+            </template>
+            <li class="leyenda-total">
+              <span class="leyenda-etiqueta">Total</span>
+              <span class="leyenda-monto">{porTipo.total}</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="tarjeta-donut">
+          <p class="titulo-donut">Portafolio por plazo</p>
+          <div class="donut-contenedor">
+            <svg viewBox="0 0 200 200" class="donut-svg">
+              <g transform="rotate(-90 100 100)">
+                <template for:each={porPlazo.items} for:item="item">
+                  <circle
+                    key={item.key}
+                    cx="100"
+                    cy="100"
+                    r="80"
+                    fill="none"
+                    stroke={item.color}
+                    stroke-width="36"
+                    stroke-dasharray={item.dasharray}
+                    stroke-dashoffset={item.dashoffset}
+                    class="donut-segmento"
+                    data-tooltip={item.tooltip}
+                    onmouseenter={handleSegmentoMouseEnter}
+                    onmousemove={handleSegmentoMouseMove}
+                    onmouseleave={handleSegmentoMouseLeave}
+                  ></circle>
+                </template>
+              </g>
+            </svg>
+            <div class="donut-centro">
+              <span>{porPlazo.total}</span>
+            </div>
+          </div>
+          <ul class="leyenda">
+            <template for:each={porPlazo.items} for:item="item">
+              <li
+                key={item.key}
+                data-tooltip={item.tooltip}
+                onmouseenter={handleSegmentoMouseEnter}
+                onmousemove={handleSegmentoMouseMove}
+                onmouseleave={handleSegmentoMouseLeave}
+              >
+                <span class="punto" style={item.colorStyle}></span>
+                <span class="leyenda-etiqueta">{item.etiqueta}</span>
+                <span class="leyenda-monto">{item.valor}</span>
+                <span class="leyenda-valor">{item.porcentaje}%</span>
+              </li>
+            </template>
+            <li class="leyenda-total">
+              <span class="leyenda-etiqueta">Total</span>
+              <span class="leyenda-monto">{porPlazo.total}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="donuts">
+        <div class="tarjeta-donut">
+          <p class="titulo-donut">Portafolio por emisor</p>
+          <div class="donut-contenedor">
+            <svg viewBox="0 0 200 200" class="donut-svg">
+              <g transform="rotate(-90 100 100)">
+                <template for:each={porEmisor.items} for:item="item">
+                  <circle
+                    key={item.key}
+                    cx="100"
+                    cy="100"
+                    r="80"
+                    fill="none"
+                    stroke={item.color}
+                    stroke-width="36"
+                    stroke-dasharray={item.dasharray}
+                    stroke-dashoffset={item.dashoffset}
+                    class="donut-segmento"
+                    data-tooltip={item.tooltip}
+                    onmouseenter={handleSegmentoMouseEnter}
+                    onmousemove={handleSegmentoMouseMove}
+                    onmouseleave={handleSegmentoMouseLeave}
+                  ></circle>
+                </template>
+              </g>
+            </svg>
+            <div class="donut-centro">
+              <span>{porEmisor.total}</span>
+            </div>
+          </div>
+          <ul class="leyenda">
+            <template for:each={porEmisor.items} for:item="item">
+              <li
+                key={item.key}
+                data-tooltip={item.tooltip}
+                onmouseenter={handleSegmentoMouseEnter}
+                onmousemove={handleSegmentoMouseMove}
+                onmouseleave={handleSegmentoMouseLeave}
+              >
+                <span class="punto" style={item.colorStyle}></span>
+                <span class="leyenda-etiqueta">{item.etiqueta}</span>
+                <span class="leyenda-monto">{item.valor}</span>
+                <span class="leyenda-valor">{item.porcentaje}%</span>
+              </li>
+            </template>
+            <li class="leyenda-total">
+              <span class="leyenda-etiqueta">Total</span>
+              <span class="leyenda-monto">{porEmisor.total}</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="tarjeta-donut">
+          <p class="titulo-donut">Portafolio por sector</p>
+          <div class="donut-contenedor">
+            <svg viewBox="0 0 200 200" class="donut-svg">
+              <g transform="rotate(-90 100 100)">
+                <template for:each={porSector.items} for:item="item">
+                  <circle
+                    key={item.key}
+                    cx="100"
+                    cy="100"
+                    r="80"
+                    fill="none"
+                    stroke={item.color}
+                    stroke-width="36"
+                    stroke-dasharray={item.dasharray}
+                    stroke-dashoffset={item.dashoffset}
+                    class="donut-segmento"
+                    data-tooltip={item.tooltip}
+                    onmouseenter={handleSegmentoMouseEnter}
+                    onmousemove={handleSegmentoMouseMove}
+                    onmouseleave={handleSegmentoMouseLeave}
+                  ></circle>
+                </template>
+              </g>
+            </svg>
+            <div class="donut-centro">
+              <span>{porSector.total}</span>
+            </div>
+          </div>
+          <ul class="leyenda">
+            <template for:each={porSector.items} for:item="item">
+              <li
+                key={item.key}
+                data-tooltip={item.tooltip}
+                onmouseenter={handleSegmentoMouseEnter}
+                onmousemove={handleSegmentoMouseMove}
+                onmouseleave={handleSegmentoMouseLeave}
+              >
+                <span class="punto" style={item.colorStyle}></span>
+                <span class="leyenda-etiqueta">{item.etiqueta}</span>
+                <span class="leyenda-monto">{item.valor}</span>
+                <span class="leyenda-valor">{item.porcentaje}%</span>
+              </li>
+            </template>
+            <li class="leyenda-total">
+              <span class="leyenda-etiqueta">Total</span>
+              <span class="leyenda-monto">{porSector.total}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </template>
+
+    <template if:true={tooltipVisible}>
+      <div class="tooltip-flotante" style={tooltipStyle}>{tooltipTexto}</div>
+    </template>
+  </div>
+</template>
