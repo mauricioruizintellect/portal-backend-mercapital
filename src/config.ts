@@ -1,4 +1,3 @@
-import { mapping } from './salesforce/mapping';
 import { Injectable } from '@nestjs/common';
 import { isEmail } from 'class-validator';
 
@@ -50,8 +49,6 @@ export class Config {
           origin: origin(required('SF_ORIGIN'), true),
           id: required('SF_CLIENT_ID'),
           secret: required('SF_CLIENT_SECRET'),
-          version: required('SF_API_VERSION'),
-          map: mapping(required('SF_MAPPING')),
         }
       : null;
 
@@ -68,10 +65,6 @@ export class Config {
     if (this.production && (this.mail === 'mock' || this.salesforce === 'mock'))
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
-    if (
-      this.sf &&
-      (!/^v[0-9]{2,3}\.0$/.test(this.sf.version) || !this.sf.origin.endsWith('.my.salesforce.com'))
-    )
-      throw new Error('SF_ORIGIN / SF_API_VERSION');
+    if (this.sf && !this.sf.origin.endsWith('.my.salesforce.com')) throw new Error('SF_ORIGIN');
   }
 }

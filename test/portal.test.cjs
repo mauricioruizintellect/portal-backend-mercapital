@@ -78,7 +78,9 @@ async function post(path, body, headers = {}) {
 }
 const bearer = (value) => ({ Authorization: 'Bearer ' + value });
 function get(raw, account = 'DEMO-A', query = '') {
-  return fetch(base + '/accounts/' + account + '/portfolio' + query, { headers: bearer(raw) });
+  return fetch(base + '/accounts/' + account + '/portfolio/summary' + query, {
+    headers: bearer(raw),
+  });
 }
 function letter(email, kind) {
   return mailbox.findLast((m) => m.to === email && m.kind === kind)?.value;
@@ -160,20 +162,18 @@ test('portafolio acotado, aislamiento entre cuentas y errores del proveedor', as
   assert.equal(denied.status, 403);
   assert.equal((await denied.json()).code, 'ACCOUNT_FORBIDDEN');
   assert.equal((await get(b.accessToken, 'DEMO-B')).status, 404);
-  const response = await get(a.accessToken, 'DEMO-A', '?limit=1');
+  const response = await get(a.accessToken);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  const first = await response.json();
-  assert.deepEqual(first.total, { amount: '1492.60', currency: 'USD' });
-  assert.equal(first.positions.length, 1);
-  const second = await (
-    await get(a.accessToken, 'DEMO-A', '?after=' + first.nextAfter + '&limit=1')
-  ).json();
-  assert.notEqual(second.positions[0].id, first.positions[0].id);
-  assert.equal((await get(a.accessToken, 'DEMO-A', '?limit=51')).status, 400);
-  assert.equal((await get(a.accessToken, 'DEMO-A', '?unexpected=1')).status, 400);
+  const summary = await response.json();
+  assert.equal(summary.accountId, 'DEMO-A');
+  assert.equal(summary.cutDate, '2026-06-15');
+  assert.deepEqual(summary.totalAmount, { amount: '313.00', currency: 'USD' });
+  assert.equal(summary.weightedYieldPercent, '6.80');
+  assert.equal(summary.bySector.length, 1);
+  assert.equal((await get(a.accessToken, 'DEMO-A/extra')).status, 404);
   const source = app.get(PortfolioSource);
-  const read = source.read;
-  source.read = async () => {
+  const read = source.summary;
+  source.summary = async () => {
     throw unavailable();
   };
   try {
@@ -181,7 +181,7 @@ test('portafolio acotado, aislamiento entre cuentas y errores del proveedor', as
     assert.equal(failure.status, 503);
     assert.deepEqual(Object.keys(await failure.json()).sort(), ['code', 'requestId']);
   } finally {
-    source.read = read;
+    source.summary = read;
   }
 });
 test('rotación y reutilización revocan solo la familia afectada', async () => {
@@ -331,7 +331,7 @@ test('contrato local, salud y límite de cuerpo con error privado', async () => 
   const ready = await fetch(base + '/health');
   assert.deepEqual(await ready.json(), { status: 'ok' });
   const contract = await (await fetch(base + '/openapi.json')).json();
-  assert.ok(contract.paths['/accounts/{accountId}/portfolio'].get.security.length);
+  assert.ok(contract.paths['/accounts/{accountId}/portfolio/summary'].get.security.length);
   const oversized = await post('login', { password: 'a'.repeat(17000) });
   assert.equal(oversized.status, 413);
   assert.equal((await oversized.json()).code, 'PAYLOAD_TOO_LARGE');

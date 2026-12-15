@@ -1,126 +1,79 @@
 import { Injectable } from '@nestjs/common';
-import { Config } from '../config';
 import {
-  accountPattern,
   idPattern,
   Money,
-  noPortfolio,
-  PortfolioQuery,
   PortfolioSource,
-  Position,
+  PortfolioSummary,
+  portfolioCurrency,
+  Segment,
 } from '../portfolio/portfolio';
 import { Row, SalesforceTransport, unavailable } from './transport';
 
-function string(row: Row, field: string): string {
-  const value = row[field];
-  if (typeof value !== 'string' || !value) throw unavailable();
+const decimal = /^-?\d+(?:\.\d+)?$/;
+const summaryPath = '/mercapital/v1/portafolio/resumen';
+
+// Salesforce responde siempre con el Id de 18 caracteres. Se calcula el sufijo de control
+// (sensible a mayúsculas) para comparar con el Id de 15 que pudiera estar vinculado.
+function id18(id: string): string {
+  if (id.length === 18) return id;
+  let suffix = '';
+  for (let i = 0; i < 15; i += 5) {
+    let bits = 0;
+    for (let j = 0; j < 5; j++) if (/[A-Z]/.test(id.charAt(i + j))) bits |= 1 << j;
+    suffix += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345'[bits];
+  }
+  return id + suffix;
+}
+function text(value: unknown): string {
+  if (typeof value !== 'string') throw unavailable();
   return value;
 }
-function money(row: Row, fields: { amount: string; currency: string }): Money {
-  const amount = string(row, fields.amount);
-  const currency = string(row, fields.currency);
-  if (!/^-?\d+(?:\.\d+)?$/.test(amount) || !/^[A-Z]{3}$/.test(currency)) throw unavailable();
-  return { amount, currency };
+function amount(value: unknown): string {
+  const result = text(value);
+  if (!decimal.test(result)) throw unavailable();
+  return result;
 }
-function instant(row: Row, field: string) {
-  const value = string(row, field);
-  if (!/(Z|[+-]\d{2}:?\d{2})$/.test(value) || !Number.isFinite(Date.parse(value)))
+function usd(value: unknown): Money {
+  return { amount: amount(value), currency: portfolioCurrency };
+}
+function series(value: unknown): Segment[] {
+  if (!Array.isArray(value)) throw unavailable();
+  return value.map((item: Row) => {
+    if (!item || typeof item !== 'object') throw unavailable();
+    return { label: text(item.etiqueta), amount: usd(item.valor) };
+  });
+}
+function cutDate(value: unknown): string {
+  const result = text(value);
+  const parsed = new Date(result + 'T00:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || parsed.toISOString().slice(0, 10) !== result)
     throw unavailable();
-  return new Date(value).toISOString();
+  return result;
 }
+
 @Injectable()
 export class SalesforcePortfolio extends PortfolioSource {
-  constructor(
-    private readonly config: Config,
-    private readonly api: SalesforceTransport,
-  ) {
+  constructor(private readonly api: SalesforceTransport) {
     super();
   }
-  async read(account: string, query: PortfolioQuery) {
-    if (!accountPattern.test(account) || (query.after && !idPattern.test(query.after)))
-      throw unavailable();
-    const { summary: s, position: p, classes } = this.config.sf!.map;
+  async summary(account: string): Promise<PortfolioSummary> {
+    if (!idPattern.test(account)) throw unavailable();
     const bearer = await this.api.authorize();
-    const scoped = (f: typeof s) => f.account + " = '" + account + "'";
-    const snapshot =
-      'SELECT ' +
-      [...new Set([s.account, s.cut, s.amount, s.currency])].join(',') +
-      ' FROM ' +
-      s.object +
-      ' WHERE ' +
-      scoped(s);
-    const cuts = await this.api.query(
-      bearer,
-      snapshot +
-        (query.beforeCut ? ' AND ' + s.cut + ' < ' + new Date(query.beforeCut).toISOString() : '') +
-        ' ORDER BY ' +
-        s.cut +
-        ' DESC LIMIT 26',
-      26,
-    );
-    const selected =
-      query.cut || query.beforeCut
-        ? await this.api.query(
-            bearer,
-            snapshot +
-              (query.cut ? ' AND ' + s.cut + ' = ' + new Date(query.cut).toISOString() : '') +
-              ' ORDER BY ' +
-              s.cut +
-              ' DESC LIMIT 1',
-            1,
-          )
-        : cuts;
-    for (const row of [...cuts, ...selected]) if (row[s.account] !== account) throw unavailable();
-    const row = selected[0];
-    if (!row) throw noPortfolio();
-    const cut = instant(row, s.cut);
-    if (query.cut && cut !== new Date(query.cut).toISOString()) throw unavailable();
-    const fields = [
-      ...new Set(['Id', p.account, p.cut, p.name, p.instrument, p.category, p.amount, p.currency]),
-    ];
-    const positions = await this.api.query(
-      bearer,
-      'SELECT ' +
-        fields.join(',') +
-        ' FROM ' +
-        p.object +
-        ' WHERE ' +
-        scoped(p) +
-        ' AND ' +
-        p.cut +
-        ' = ' +
-        cut +
-        (query.after ? " AND Id > '" + query.after + "'" : '') +
-        ' ORDER BY Id LIMIT ' +
-        (query.limit + 1),
-      query.limit + 1,
-    );
-    const page: Position[] = positions.slice(0, query.limit).map((record) => {
-      const id = string(record, 'Id');
-      const category = classes.get(string(record, p.category));
-      if (
-        !idPattern.test(id) ||
-        record[p.account] !== account ||
-        instant(record, p.cut) !== cut ||
-        !category
-      )
-        throw unavailable();
-      return {
-        id,
-        category,
-        name: string(record, p.name),
-        instrument: string(record, p.instrument),
-        value: money(record, p),
-      };
-    });
-    const availableCuts = cuts.slice(0, 25).map((r) => instant(r, s.cut));
+    const body = await this.api.apexGet(bearer, summaryPath, { accountId: account });
+    // Defensa contra datos cruzados: nunca devolver el resumen de otra cuenta.
+    if (body.accountId !== id18(account)) throw unavailable();
     return {
-      cut,
-      availableCuts,
-      nextBeforeCut: cuts.length > 25 ? availableCuts.at(-1)! : null,
-      total: money(row, s),
-      positions: page,
-      nextAfter: positions.length > query.limit ? page.at(-1)!.id : null,
+      accountId: account,
+      cutDate: cutDate(body.fechaCorte),
+      capitalInvested: usd(body.capitalInvertido),
+      availableLiquidity: usd(body.liquidezDisponible),
+      totalAmount: usd(body.montoTotal),
+      weightedYieldPercent:
+        body.rendimientoPonderado === null ? null : amount(body.rendimientoPonderado),
+      byType: series(body.porTipo),
+      byTerm: series(body.porPlazo),
+      byIssuer: series(body.porEmisor),
+      bySector: series(body.porSector),
     };
   }
 }

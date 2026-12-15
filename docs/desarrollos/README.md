@@ -5,3 +5,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 | Fecha de verificación | Entrega | Rama |
 | --- | --- | --- |
 | 2026-12-15 | [Identidad, sesiones y portafolio](2026-12-15-identidad-sesiones-portafolio.md) | `feature/base-seguridad-portafolio` |
+| 2026-12-15 | [Validación del esquema de portafolio en UAT](2026-12-15-validacion-portafolio-uat.md) | `feature/validacion-portafolio-uat` |
+| 2026-12-15 | [Resumen de portafolio vía Apex REST](2026-12-15-resumen-portafolio-apex-rest.md) | `feature/portafolio-resumen-apex` |

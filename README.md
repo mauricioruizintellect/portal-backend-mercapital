@@ -1,6 +1,6 @@
 # API del portal de clientes MERCAPITAL
 
-La primera entrega permite invitar a un usuario, completar la verificación por correo y consultar el portafolio de una cuenta vinculada. Incluye contratos para React y Kotlin, adaptadores de Postmark y Salesforce, migraciones SQL y pruebas con PostgreSQL real.
+La primera entrega permite invitar a un usuario, completar la verificación por correo y consultar el resumen de portafolio de una cuenta vinculada. Incluye contratos para React y Kotlin, adaptadores de Postmark y Salesforce, migraciones SQL y pruebas con PostgreSQL real.
 
 ## Arranque local
 
@@ -49,7 +49,7 @@ En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un
 - PostgreSQL limita por acción, IP y cuenta. En una ventana de una hora se permiten inicialmente seis peticiones por cuenta y treinta por IP. A partir del umbral, cada nueva petición admitida activa una espera creciente desde 15 segundos hasta 32 minutos. Las peticiones rechazadas durante la espera conservan el vencimiento.
 - Invitación y recuperación usan tokens aleatorios de 256 bits, hash SHA-256, propósito específico y caducidad de treinta minutos. La recuperación responde 202 de manera uniforme y una cola de PostgreSQL desacopla el tiempo de envío. Un rechazo de Postmark genera un evento de auditoría de recuperación. El usuario puede iniciar una nueva solicitud. El login y la invitación confirman su transacción al aceptar Postmark el envío.
 - Los access y refresh tokens son opacos y se guardan como hashes. El acceso dura diez minutos. La familia tiene una vida absoluta de treinta días. Cada rotación sustituye ambas credenciales. Se conserva el hash del refresh usado para detectar reutilización y revocar la familia. El cambio o recuperación de contraseña revoca todas las sesiones. Un trigger hace permanente esa revocación al desactivar un usuario, incluso si luego se reactiva.
-- La API valida sesión y usuario en cada ruta protegida. El portafolio requiere además una vinculación vigente y filtra por la misma cuenta en origen. Los importes y la moneda proceden de Salesforce. Las cifras se conservan como texto decimal, incluso si la fuente transmite un número JSON.
+- La API valida sesión y usuario en cada ruta protegida. El portafolio requiere además una vinculación vigente y filtra por la misma cuenta en origen. Salesforce (Apex REST) calcula fecha de corte, métricas y series. Los importes se exponen en USD, fijado en la API porque Salesforce no envía moneda. Las cifras se conservan como texto decimal, incluso si la fuente transmite un número JSON.
 - Portafolio es el módulo financiero publicado. La entrega incluye la reserva idempotente de solicitudes y el lector acotado de PDF como componentes internos probados. Las rutas públicas de estados de cuenta, operaciones, solicitudes y asesor corresponden a la segunda iteración.
 
 ## Guías

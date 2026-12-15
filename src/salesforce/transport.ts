@@ -1,6 +1,7 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { HttpException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Config } from '../config';
+import { noPortfolio } from '../portfolio/portfolio';
 
 export const unavailable = () => new ServiceUnavailableException('SALESFORCE_UNAVAILABLE');
 export type Row = Record<string, unknown>;
@@ -62,15 +63,23 @@ export class SalesforceTransport {
     }
   }
 
-  private async get(url: URL, bearer: string) {
+  // Un único 404 de la clase REST es dato de negocio; el resto de fallos no se expone al cliente.
+  async apexGet(bearer: string, path: string, params: Record<string, string>): Promise<Row> {
+    const url = new URL('/services/apexrest' + path, this.settings.origin);
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const response = await fetch(url, {
           redirect: 'error',
-          headers: { Authorization: 'Bearer ' + bearer },
-          signal: AbortSignal.timeout(3000),
+          headers: { Authorization: 'Bearer ' + bearer, Accept: 'application/json' },
+          // Apex calcula el resumen y consulta liquidez: necesita más margen que el token.
+          signal: AbortSignal.timeout(8000),
         });
         if (response.ok) return await json(response);
+        if (response.status === 404) {
+          const data = await json(response).catch(() => null);
+          throw data?.code === 'PORTFOLIO_NO_DATA' ? noPortfolio() : unavailable();
+        }
         await response.body?.cancel();
         const retryable = [429, 502, 503, 504].includes(response.status);
         const header = response.headers.get('retry-after');
@@ -86,40 +95,13 @@ export class SalesforceTransport {
         }
         throw unavailable();
       } catch (error) {
+        if (error instanceof HttpException) throw error;
         if (error instanceof TypeError && attempt === 0) {
           await delay(150);
           continue;
         }
         throw unavailable();
       }
-    }
-    throw unavailable();
-  }
-
-  async query(bearer: string, soql: string, max: number): Promise<Row[]> {
-    const base = '/services/data/' + this.settings.version + '/query';
-    let url = new URL(base, this.settings.origin);
-    url.searchParams.set('q', soql);
-    const rows: Row[] = [];
-    for (let page = 0; page < 5; page++) {
-      const data = await this.get(url, bearer);
-      if (
-        !Array.isArray(data.records) ||
-        !data.records.every((r) => r && typeof r === 'object') ||
-        data.records.length + rows.length > max
-      )
-        throw unavailable();
-      rows.push(...data.records);
-      if (data.done === true) return rows;
-      const next = data.nextRecordsUrl;
-      if (
-        data.done !== false ||
-        typeof next !== 'string' ||
-        !next.startsWith(base + '/') ||
-        !/^[a-zA-Z0-9-]+$/.test(next.slice(base.length + 1))
-      )
-        throw unavailable();
-      url = new URL(next, this.settings.origin);
     }
     throw unavailable();
   }

@@ -44,31 +44,29 @@ Después de un 401 por caducidad, renovar con `POST /auth/refresh` y cuerpo `{}`
 
 ## Selección de cuenta y portafolio
 
-Consultar `GET /accounts` para obtener los identificadores autorizados. Hay hasta 50 por página, con `after=nextAfter`. Luego consultar `GET /accounts/{accountId}/portfolio?limit=25`. El máximo es 50 posiciones. Para navegar posiciones, conservar el `cut` que devolvió la primera página y enviar `cut` y `after=nextAfter`. Los cortes se ordenan de más reciente a más antiguo, hasta 25 por página. `beforeCut=nextBeforeCut` obtiene la siguiente página de fechas. Un cursor nulo marca el final.
+Consultar `GET /accounts` para obtener los identificadores autorizados. Hay hasta 50 por página, con `after=nextAfter`. Luego consultar `GET /accounts/{accountId}/portfolio/summary`. No admite parámetros: Salesforce siempre devuelve el último corte.
 
 ```json
 {
-  "cut": "2026-01-31T23:59:59.000Z",
-  "availableCuts": ["2026-01-31T23:59:59.000Z"],
-  "nextBeforeCut": null,
-  "total": {"amount": "1492.60", "currency": "USD"},
-  "positions": [{
-    "id": "000000000000001", "instrument": "DEMO-BONO",
-    "name": "Bono de ejemplo", "category": "fixedIncome",
-    "value": {"amount": "1250.00", "currency": "USD"}
-  }],
-  "nextAfter": "000000000000001"
+  "accountId": "DEMO-A",
+  "cutDate": "2026-06-15",
+  "capitalInvested": {"amount": "300.00", "currency": "USD"},
+  "availableLiquidity": {"amount": "13.00", "currency": "USD"},
+  "totalAmount": {"amount": "313.00", "currency": "USD"},
+  "weightedYieldPercent": "6.80",
+  "byType": [{"label": "Bono", "amount": {"amount": "100.00", "currency": "USD"}}],
+  "byTerm": [], "byIssuer": [], "bySector": []
 }
 ```
 
-Este ejemplo corresponde a una página de una posición. Las fechas son instantes UTC, ISO-8601 con `Z`. Mostrar la zona de presentación acordada con negocio. En Kotlin, interpretar `amount` directamente con `BigDecimal(String)`. En React, conservar el texto decimal durante la presentación. La API entrega clasificaciones `fixedIncome`, `equity` y `cash`.
+El ejemplo abrevia las series. `cutDate` es una fecha de negocio sin zona (`YYYY-MM-DD`): presentarla sin convertir husos horarios. Los importes son texto decimal: en Kotlin usar `BigDecimal(String)` y en React conservar el texto durante la presentación. `weightedYieldPercent` está en puntos porcentuales (`"6.80"` es 6,80 %), puede traer muchos decimales y es `null` si no existe: no mostrarlo como 0. Las cuatro series pueden llegar vacías y su orden no está garantizado. Ordenar por importe y calcular el total y las participaciones con la suma de **cada serie**: la de sector puede sumar menos que el capital invertido.
 
 | Respuesta | Comportamiento del cliente |
 | --- | --- |
 | 400 INVALID_REQUEST | Corregir el cuerpo o los filtros. |
 | 401 UNAUTHORIZED | Solicitar credenciales válidas o renovar una vez, según la etapa. |
 | 403 ACCOUNT_FORBIDDEN | Actualizar la selección de cuentas autorizadas. |
-| 404 PORTFOLIO_NO_DATA | Mostrar que no hay corte disponible. |
+| 404 PORTFOLIO_NO_DATA | Mostrar que no hay corte disponible para la cuenta. |
 | 429 RATE_LIMIT | Indicar que debe esperar antes de repetir la acción. |
 | 503 SALESFORCE_UNAVAILABLE | Mostrar indisponibilidad temporal. Conservar el estado de error y el requestId. |
 | 503 MAIL_UNAVAILABLE | Permitir iniciar de nuevo el paso de envío. |

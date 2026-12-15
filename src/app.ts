@@ -82,7 +82,7 @@ class ApiContract {
       provide: PortfolioSource,
       inject: [Config, SalesforceTransport],
       useFactory: (c: Config, t: SalesforceTransport) =>
-        c.salesforce === 'mock' ? new MockPortfolio() : new SalesforcePortfolio(c, t),
+        c.salesforce === 'mock' ? new MockPortfolio() : new SalesforcePortfolio(t),
     },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
