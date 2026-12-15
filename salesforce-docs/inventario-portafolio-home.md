@@ -58,6 +58,19 @@ El bundle y la clase declaran API 66.0. El LWC invoca `getResumen` mediante `@wi
 
 La referencia visual es una cuadrícula adaptable de cuatro tarjetas, con un ancho mínimo de 180 px por tarjeta. Los gráficos se distribuyen en dos grupos, primero tipo y plazo, luego emisor y sector, con un mínimo de 280 px por tarjeta. Cada anillo mide 180 × 180 px, muestra el total en el centro y lo repite al pie de la leyenda. El color sigue la posición por importe dentro de cada serie. La fecha se presenta como día/mes/año y los importes usan `es-EC` y USD en la presentación. Las capturas de una cuenta sintética permitirán cotejar el resultado con el tema y el ancho de pantalla efectivos. [Plantilla](resumenPortafolio/resumenPortafolio.html) · [Estilos](resumenPortafolio/resumenPortafolio.css) · [Presentación y estados](resumenPortafolio/resumenPortafolio.js) · [Metadatos del bundle](resumenPortafolio/resumenPortafolio.js-meta.xml)
 
+### Referencia visual de escritorio
+
+La captura compartida muestra **Portafolio** seleccionado en el menú principal y **Resumen** activo en la navegación interna. El título incluye la fecha del corte en formato día/mes/año. En la vista capturada, el título encabeza el contenido y la fecha se presenta como texto. [Plantilla de Resumen](resumenPortafolio/resumenPortafolio.html)
+
+| Elemento | Disposición observada |
+| --- | --- |
+| Indicadores | Cuatro tarjetas en una fila. Capital invertido (A), liquidez disponible (B), monto total (A+B) y rendimiento ponderado efectivo. La nota «(renta fija)» queda debajo del rendimiento. |
+| Gráficos | Dos columnas. Tipo y plazo en la primera fila. Emisor y sector en la segunda. Cada gráfico tiene su título, anillo centrado y una leyenda que alinea categoría, importe y participación. |
+| Formato | Importes con símbolo `$`, punto de miles y coma decimal, por ejemplo `$1.234,56`. El rendimiento usa dos decimales con coma, como `6,80%`. La participación se muestra con un decimal y punto, como `66.7%`, en línea con el `toFixed(1)` del LWC. |
+| Apariencia | Fondo gris claro, tarjetas blancas con borde suave, métricas en azul oscuro y pestaña activa subrayada. Los anillos combinan tonos azules y dorados según la serie. |
+
+La captura confirma el estado activo y la disposición en el ancho mostrado. La pestaña de entrada en una sesión nueva, el diseño móvil y los estados de carga, vacío y error quedan por comprobar. Las cifras de la captura se excluyen de la ficha sintética. [Estilos](resumenPortafolio/resumenPortafolio.css) · [Formato de valores y porcentajes](resumenPortafolio/resumenPortafolio.js)
+
 ### Gráficos del resumen
 
 Los cuatro gráficos suman `Portafolio_EECC__c.Monto_Total__c` por grupo. Apex omite importes nulos, etiquetas vacías y posiciones de renta fija con `PlazoVencer__c` nulo o negativo. El LWC recibe `etiqueta` y `valor`, ordena por importe descendente y muestra el total de los segmentos de **ese gráfico**. La participación es el importe del segmento dividido por dicho total, con un decimal. Si el total es cero o negativo, muestra 0 %. [Agrupaciones Apex](ResumenPortafolioController.cls) · [Porcentajes y leyendas](resumenPortafolio/resumenPortafolio.js)
@@ -164,7 +177,7 @@ Cuando existe un corte vacío, el detalle incluye `fechaCorte`, lista vacía y t
 
 ### Contrato entre NestJS y Salesforce
 
-Una clase REST y una ruta por pestaña permiten cargar cada vista cuando se abre. Ruta base propuesta: `GET /services/apexrest/mercapital/v1/accounts/{salesforceAccountId}/portafolio/{seccion}`. La clase acepta una lista cerrada de cinco secciones. NestJS consume la ruta desde el servidor con su token OAuth.
+La primera ruta documentada expone Resumen con `GET /services/apexrest/mercapital/v1/portafolio/resumen?accountId={AccountId}`. NestJS la consume desde el servidor con su token OAuth. La tabla identifica los métodos existentes que podrían exponer las demás pestañas en etapas posteriores. [Plan de Apex REST](plan-apex-rest-resumen.md)
 
 | Sección | Método Apex que aporta los datos |
 | --- | --- |
@@ -174,13 +187,13 @@ Una clase REST y una ruta por pestaña permiten cargar cada vista cuando se abre
 | `liquidez` | `PortafolioLiquidezController.getDetalleLiquidez(accountId)` |
 | `vencimientos` | `PortafolioVencimientosController.getDetalleVencimientos(accountId)` |
 
-La respuesta debería identificar la cuenta consultada y la fecha de corte (`YYYY-MM-DD`), e incluir el contenido de la sección con las propiedades inventariadas. Para Renta Variable y para navegar entre pestañas con un mismo corte, conviene extraer la selección del corte a una función compartida y permitir que la lectura reciba el `corteId` ya resuelto y validado contra la cuenta. Hoy cada método elige el último corte por su cuenta, incluso los dos de Renta Variable. La fecha sola puede corresponder a dos registros. Mantener las firmas que ya usan los LWC permite compartir la lógica de negocio con la comunidad.
+La respuesta identifica la cuenta consultada y devuelve la fecha de negocio y el contenido calculado. Cada método existente selecciona el último corte de la cuenta. La selección de un corte histórico o el uso de un Id compartido entre pestañas requerirían un contrato adicional.
 
 ### Cuenta autorizada y permisos
 
 1. **NestJS autoriza la cuenta antes de llamar a Salesforce.** En `Portalwebmc`, `src/authorization/accounts.ts` ya valida usuario activo, sesión vigente y vínculo activo en `account_links`. Reutilizar `Accounts.require()` en cada sección. Está pendiente confirmar si el identificador de ese vínculo ya es `Account.Id`. Si es una clave de negocio, resolverla en el servidor a una sola cuenta Salesforce autorizada.
 2. **Apex REST exige un identificador de Account válido y explícito.** Rechazar valores vacíos o de otro tipo de objeto. Con OAuth Client Credentials, Salesforce ejecuta la petición como el usuario técnico. La asociación entre el cliente del portal y su cuenta la conoce NestJS. Reservar el acceso a la clase REST al usuario de integración mediante un permission set y limitar su acceso de lectura a los datos requeridos. [Usuario de integración y Client Credentials](https://developer.salesforce.com/blogs/2024/02/invoke-rest-apis-with-the-salesforce-integration-user-and-oauth-client-credentials)
-3. **Aplicar permisos donde se consulta el dato.** Las cinco clases descargadas están en API 66.0, declaran `without sharing` y sus consultas carecen de `WITH USER_MODE`. Declarar `with sharing` en la nueva clase REST no cambia el modo de ejecución de esos métodos. Para la integración, usar consultas que hagan efectivos los permisos del usuario técnico sobre registros, objetos y campos, también en las relaciones a Emisor. Una opción es extraer la lectura a un servicio compartido con consultas explícitas en modo usuario, conservar los cálculos existentes y probar la comunidad con su perfil real antes de cambiar su acceso a datos. [Reglas de sharing](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-classes-keywords-sharing.html) · [Seguridad de consultas Apex por versión](https://developer.salesforce.com/docs/platform/lwc/guide/apex-security)
+3. **Verificar el alcance de las consultas existentes.** Las cinco clases descargadas están en API 66.0 y declaran `without sharing`. La nueva clase REST valida la autorización de cuenta y delega en el método existente. Las consultas internas conservan su modo de ejecución. Confirmar el alcance autorizado del resultado antes de habilitar el endpoint. [Seguridad de Apex](https://developer.salesforce.com/docs/platform/lwc/guide/apex-security)
 
 ### Encaje con el backend existente
 
@@ -213,7 +226,7 @@ El inventario de producción describe la página que se quiere replicar. Para Re
 
 ### Orden de comprobación en sandbox
 
-1. **Reproducir Resumen con el perfil de cliente.** Solicitar una captura de escritorio y otra móvil de una cuenta sintética. Registrar la pestaña que se abre realmente, las etiquetas, el orden de lectura, las leyendas y el estado «Sin datos». El orden configurado de las pestañas y el atributo `activeTab` vacío dejan abierta la comprobación del estado inicial.
+1. **Reproducir Resumen con el perfil de cliente.** Usar la captura de escritorio como referencia de estructura y obtener las vistas de escritorio y móvil del mismo caso sintético que se concilie en sandbox. Comprobar la pestaña que abre una sesión nueva y el estado «Sin datos». El orden configurado de las pestañas y el atributo `activeTab` vacío dejan abierta la comprobación del estado inicial.
 2. **Seguir una sola cuenta y un solo corte.** Comparar la tarjeta B con el total de la pestaña Liquidez para el mismo Id de corte. Para cerrar la trazabilidad de A faltan los metadatos de la fórmula y los subtotales del corte. Confirmar los tipos, las relaciones, la escala y la moneda de las posiciones y movimientos. Con el permiso de lectura del usuario técnico, identificar qué valores pueden consultarse por Query y qué resultados ya se publican por una interfaz autorizada. Si no existe una lectura del resultado financiero calculado, registrar el valor como pendiente de integración.
 3. **Conciliar las tarjetas antes de maquetar el resto.** Una prueba sintética discriminante tendría una posición fija vigente de nominal 100, otra fija vencida de nominal 50, una posición variable de valor efectivo 200 y un movimiento con saldo anterior 10, crédito 5 y débito 2. Para una misma moneda y sin otras filas, el inventario predice capital **300**, liquidez **13**, monto total **313** y nominal total del detalle de renta fija **150**. Son expectativas de prueba derivadas del informe. Contrastar cada una con la comunidad y la lectura autorizada del mismo corte. Esta diferencia detecta tanto una tarjeta mal etiquetada como un filtro de vencimiento aplicado a la pestaña equivocada.
 4. **Comprobar los estados que se parecen en pantalla.** Comparar un corte sin movimientos (liquidez cero según la regla documentada), un corte sin ponderación válida («Sin datos»), una cuenta autorizada sin corte y un fallo de lectura. Repetir la comprobación de acceso con dos cuentas sintéticas vinculadas a usuarios distintos. Registrar estado HTTP, sección y resultado esperado sin guardar credenciales ni datos de clientes.

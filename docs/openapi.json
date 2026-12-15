@@ -965,128 +965,6 @@
         }
       }
     },
-    "/accounts/{accountId}/portfolio": {
-      "get": {
-        "operationId": "portfolio",
-        "summary": "Consultar portafolio autorizado a una fecha de corte",
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "webAccess": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "accountId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,80}$"
-            },
-            "example": "DEMO-A"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50,
-              "default": 25
-            }
-          },
-          {
-            "name": "cut",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "beforeCut",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Corte, total provisto por la fuente y página de instrumentos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Portfolio"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Consulta inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sesión inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Cuenta sin vinculación",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Sin corte disponible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Salesforce indisponible o respuesta inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/health": {
       "get": {
         "operationId": "health",
@@ -1181,6 +1059,94 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/portfolio/summary": {
+      "get": {
+        "operationId": "portfolioSummary",
+        "summary": "Consultar el resumen del último corte de una cuenta autorizada",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fecha de corte, cuatro métricas y cuatro series calculadas por Salesforce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin corte disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1238,82 +1204,6 @@
           "currency"
         ]
       },
-      "Position": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "instrument": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "category": {
-            "type": "string",
-            "enum": [
-              "fixedIncome",
-              "equity",
-              "cash"
-            ]
-          },
-          "value": {
-            "$ref": "#/components/schemas/Money"
-          }
-        },
-        "required": [
-          "id",
-          "instrument",
-          "name",
-          "category",
-          "value"
-        ]
-      },
-      "Portfolio": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "cut": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "availableCuts": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          "nextBeforeCut": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "positions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Position"
-            }
-          },
-          "nextAfter": {
-            "type": "string",
-            "nullable": true
-          },
-          "total": {
-            "$ref": "#/components/schemas/Money"
-          }
-        },
-        "required": [
-          "cut",
-          "availableCuts",
-          "nextBeforeCut",
-          "positions",
-          "nextAfter",
-          "total"
-        ]
-      },
       "WebSession": {
         "type": "object",
         "additionalProperties": false,
@@ -1346,6 +1236,87 @@
           "accessToken",
           "refreshToken",
           "expiresIn"
+        ]
+      },
+      "Segment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "label",
+          "amount"
+        ]
+      },
+      "PortfolioSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cutDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de negocio del último corte (YYYY-MM-DD)."
+          },
+          "capitalInvested": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "availableLiquidity": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "weightedYieldPercent": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "description": "Puntos porcentuales: \"6.80\" es 6,80 %. Puede traer muchos decimales o ser null."
+          },
+          "byType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            }
+          },
+          "byTerm": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            }
+          },
+          "byIssuer": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            }
+          },
+          "bySector": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Segment"
+            }
+          }
+        },
+        "required": [
+          "accountId",
+          "cutDate",
+          "capitalInvested",
+          "availableLiquidity",
+          "totalAmount",
+          "weightedYieldPercent",
+          "byType",
+          "byTerm",
+          "byIssuer",
+          "bySector"
         ]
       }
     }

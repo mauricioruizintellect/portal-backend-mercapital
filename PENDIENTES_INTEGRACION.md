@@ -4,27 +4,19 @@ Registrar aquí decisiones y referencias a la bóveda de secretos. Entregar cred
 
 ## Salesforce
 
-El [análisis del inventario de producción](salesforce-docs/inventario-portafolio-home.md#qué-podemos-replicar-con-acceso-de-solo-lectura) identifica la cabecera `Portafolio_Corte__c`, las posiciones `Portafolio_EECC__c` y las fuentes específicas de liquidez y vencimientos. Para la réplica de Resumen, el primer cotejo en sandbox debe confirmar la relación por Id de corte, la fecha de negocio, la moneda efectiva y el acceso de lectura a las propiedades calculadas por Apex. El [bundle y el controlador de Resumen ya se cotejaron](salesforce-docs/inventario-portafolio-home.md#cotejo-con-el-bundle-y-la-clase-exportados). El controlador de Liquidez confirma el cálculo de la tarjeta B. Para completar el origen del capital quedan los metadatos de la fórmula y los subtotales del corte. En sandbox queda comparar el cierre de Liquidez con la tarjeta B para el mismo Id de corte y verificar los casos vacíos. [Ficha de conciliación](salesforce-docs/conciliacion-resumen-portafolio.md#conciliación-de-liquidez-con-dos-movimientos) Para la comparación visual quedan pendientes capturas de escritorio y móvil de una cuenta sintética. La configuración descrita a continuación corresponde al adaptador genérico que ya existe.
+`mercapitalUAT` ya publica la clase `mc_PortafolioResumenRest` y la External Client App `mc_NestPortafolio` (Client Credentials, alcance `api`). NestJS consume `GET /services/apexrest/mercapital/v1/portafolio/resumen` en `GET /api/v1/accounts/:accountId/portfolio/summary`. Se eliminó la lectura SOQL genérica y con ella `SF_API_VERSION` y `SF_MAPPING`. [Verificación en UAT](docs/desarrollos/2026-12-15-validacion-portafolio-uat.md) · [Entrega del resumen](docs/desarrollos/2026-12-15-resumen-portafolio-apex-rest.md)
 
-| Entrega requerida del administrador | Uso y criterio de aceptación |
+| Entrega requerida | Uso y criterio de aceptación |
 | --- | --- |
-| My Domain del sandbox y producción, versión REST habilitada y app autorizada | Configurar `SF_ORIGIN`, `SF_API_VERSION` y `SALESFORCE_PROVIDER=real`. Comprobar acceso desde el host previsto. |
-| Usuario de integración y permisos de objeto, registro y campo | Lectura mínima para portafolio. Probar dos cuentas con autorizaciones diferentes y una sin posiciones. Definir por separado el permiso de creación de solicitudes. |
-| Método OAuth y política de rotación | Implementado Client Credentials con `SF_CLIENT_ID` y `SF_CLIENT_SECRET` y usuario de ejecución designado. Si la organización requiere JWT Bearer, proporcionar identificador, política y certificado público. La clave privada se custodia fuera del repositorio y ese flujo necesitará otro adaptador de autenticación. [Salesforce](https://developer.salesforce.com/blogs/2024/02/invoke-rest-apis-with-the-salesforce-integration-user-and-oauth-client-credentials) |
-| Clave canónica de cuenta | Definir el identificador exacto guardado en `account_links.account_id`, longitud, mayúsculas y origen administrativo de altas/bajas. Acordar reconciliación cuando cambia la titularidad. |
-| Resumen por cuenta y corte | Nombre API del objeto, campo directo de cuenta, fecha-hora de corte, importe total provisto y moneda ISO. Confirmar unicidad por cuenta y corte, múltiples divisas, zona de origen y escala decimal. |
-| Posiciones e instrumentos | Objeto y campos directos de cuenta, fecha-hora de corte, nombre, identificador del instrumento, categoría, valor y moneda. Documentar relaciones necesarias y valores de renta fija, renta variable y liquidez. |
-| Capacidad y cuotas | Validar filtros selectivos y orden por `Id`, volumen de posiciones/cortes, límites de la organización y política ante 429 o REQUEST_LIMIT_EXCEEDED. Probar precisión decimal y listas paginadas con datos sintéticos en sandbox. |
-
-`SF_MAPPING` recibe un objeto JSON en una sola variable. Esta es la **estructura** que debe completar el administrador con nombres API verificados.
-
-```text
-summary   → object, account, cut, amount, currency
-position  → object, account, cut, name, instrument, category, amount, currency
-classes   → fixedIncome, equity, cash
-```
-
-Los valores de `classes` son las tres cadenas distintas de clasificación de origen. Los restantes valores son identificadores API de campos directos y objetos. La implementación asume una fila de resumen por cuenta/corte con un importe y moneda, y posiciones enlazadas por esa misma cuenta y fecha-hora. Si existen relaciones anidadas, cortes de tipo Date, saldos por varias monedas o un resumen con distinta granularidad, ajustar la consulta y el contrato con el ejemplo acordado antes de activar el proveedor. La API usa el recurso REST estándar Query y los localizadores devueltos por Salesforce. [Query](https://developer.salesforce.com/docs/platform/api-rest/guide/dome-query.html)
+| Consumer Key y Secret de `mc_NestPortafolio` | Cargar `SF_CLIENT_ID` y `SF_CLIENT_SECRET` en el almacén de secretos, junto con `SF_ORIGIN=https://mercapital--uat.sandbox.my.salesforce.com` y `SALESFORCE_PROVIDER=real`. Nunca en el repositorio ni en chats. |
+| IP de salida del servidor | La app tiene restricciones de IP activas. Permitir el host que ejecute NestJS o la emisión del token fallará. |
+| `AccountId` sintético con corte | Id de Account (15 o 18 caracteres) con corte reciente, vinculado en `account_links`. Probar además una cuenta autorizada sin corte (404) y una no vinculada (403 sin llamar a Salesforce). |
+| Clave canónica de cuenta | `account_links.account_id` debe guardar el `AccountId` de Salesforce (15 o 18). NestJS compara ambos formatos, pero es sensible a mayúsculas. |
+| Identidad técnica dedicada | El usuario temporal es administrador y lee todas las cuentas. Antes de producción: usuario de integración, preautorizado en la app, con `mc_PortafolioResumenApi`, cuentas compartidas y tokens anteriores revocados. Hasta entonces la autorización por cuenta depende solo de NestJS. |
+| Moneda | Salesforce no envía moneda. NestJS fija `USD` (`portfolioCurrency`). Pendiente que negocio confirme que toda la cartera está en USD. |
+| Commit de `formularioMerca` | Los cambios publicados en UAT (sin moneda ni permiso personalizado) están sin commit en la rama `feature/apex-rest-resumen-portafolio`. |
+| Fecha de corte | `cutDate` llega como `YYYY-MM-DD` sin zona. La versión anterior entregaba instantes UTC. |
+| Cuota y latencia | Cada consulta emite un token y ejecuta Apex (resumen y liquidez). Medir latencia con datos reales, valorar caché de token y límites de la organización. |
 
 ## Postmark y web
 
@@ -42,7 +34,9 @@ Los valores de `classes` son las tres cadenas distintas de clasificación de ori
 
 ## Segunda iteración
 
-1. Validar primero portafolio y correo en sandbox frente a las fuentes reales. Conciliar por separado capital invertido, liquidez, monto total y rendimiento de Resumen para una misma cuenta y corte. Confirmar moneda, fecha de negocio y su correspondencia con el contrato UTC existente. Verificar aislamiento de cuentas, expiración y rotación de credenciales, y entrega de mensajes sin seguimiento.
+Las etapas siguientes completan la paridad del MVP con Experience Cloud. Resumen es el primer corte de trabajo. Queda por inventariar en UAT la presentación y los flujos de las demás vistas. [Alcance del MVP](salesforce-docs/alcance-mvp-mi-portafolio.md)
+
+1. Validar primero portafolio y correo en sandbox frente a las fuentes reales. Criterios: total y moneda idénticos al origen, aislamiento de cuentas, cortes UTC, expiración/rotación y mensajes entregados sin seguimiento.
 2. **Estados de cuenta.** Obtener el vínculo cuenta → documento y la versión PDF autorizada. Listar los tres documentos existentes más recientes, con fecha e identificador interno. Descargar por identificador, después de consultar la pertenencia en Salesforce. Conectar el lector de `src/documents/pdf.ts` al flujo autorizado con timeout, límite de 8 MiB y cancelación. Enviar `Content-Disposition: attachment`, `application/pdf` y `Cache-Control: no-store`. Mantener privadas las URLs de origen.
 3. **Compras y ventas.** Acordar objeto, cuenta, fecha, tipo, estado, moneda, importe y orden estable. Implementar lectura paginada por cuenta, con filtros de rango y operación. Validar los casos sin historial y de indisponibilidad.
 4. **Servicio al cliente.** Acordar campos obligatorios, relación con el solicitante local y cuenta, estados y clave de correlación externa única. Conectar `Submissions` a la creación autorizada. La API futura recibirá `Idempotency-Key` UUID. Repetir el mismo cuerpo devuelve el identificador consolidado, y cambiarlo devuelve conflicto. Una reserva sin confirmación requiere buscar por correlación en Salesforce antes de resolverla. Listado y detalle requieren filtrar simultáneamente por cuenta y solicitante. El diseño excluye adjuntos y chat.

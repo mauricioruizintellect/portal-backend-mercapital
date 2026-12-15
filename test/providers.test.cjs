@@ -2,96 +2,114 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SalesforceTransport } = require('../dist/salesforce/transport');
 const { SalesforcePortfolio } = require('../dist/salesforce/real');
-const { mapping } = require('../dist/salesforce/mapping');
 const { PostmarkMail } = require('../dist/mail/mail');
 const { Config } = require('../dist/config');
 const { randomBytes } = require('node:crypto');
 
-const summary = {
-  object: 'FixtureSummary',
-  account: 'OwnerKey',
-  cut: 'Snapshot',
-  amount: 'Value',
-  currency: 'Currency',
-};
-const position = {
-  ...summary,
-  object: 'FixturePosition',
-  name: 'Label',
-  instrument: 'Instrument',
-  category: 'Class',
-};
 const config = {
-  sf: {
-    origin: 'https://fixture.my.salesforce.com',
-    id: 'fixture',
-    secret: 'fixture',
-    version: 'v60.0',
-    map: mapping(
-      JSON.stringify({
-        summary,
-        position,
-        classes: { fixedIncome: 'RF', equity: 'RV', cash: 'L' },
-      }),
-    ),
-  },
+  sf: { origin: 'https://fixture.my.salesforce.com', id: 'fixture', secret: 'fixture' },
 };
-const account = '000000000000001';
-const cut = '2026-01-01T00:00:00.000Z';
-const asJson = (value) => new Response(JSON.stringify(value), { status: 200 });
-const page = (records) => asJson({ done: true, records });
-const row = { OwnerKey: account, Snapshot: cut, Value: '15.50', Currency: 'USD' };
-const api = () => new SalesforcePortfolio(config, new SalesforceTransport(config));
-
-test('SOQL filtra cuenta en todas las lecturas, pagina y conserva el decimal original', async (t) => {
+const account15 = '001Su00000AbCdE';
+const account18 = '001Su00000AbCdEIAV';
+const asJson = (value, status = 200) => new Response(JSON.stringify(value), { status });
+const series = (label, valor) => [{ etiqueta: label, valor }];
+const apex = {
+  accountId: account18,
+  fechaCorte: '2026-06-15',
+  capitalInvertido: '300.00',
+  liquidezDisponible: '13.00',
+  montoTotal: '313.00',
+  rendimientoPonderado: '6.80',
+  porTipo: series('Bono', '100.00'),
+  porPlazo: series('Renta Fija Corto Plazo', '40.00'),
+  porEmisor: series('Emisor Alfa (EA)', '100.00'),
+  porSector: [],
+};
+const api = () => new SalesforcePortfolio(new SalesforceTransport(config));
+// Simula token + ruta Apex. `reply` decide la respuesta de la clase REST.
+function salesforce(t, reply) {
   const calls = [];
   t.mock.method(global, 'fetch', async (url, init) => {
     if (init.method === 'POST') return asJson({ access_token: 'temporary' });
-    calls.push(url);
-    const sql = url.searchParams.get('q');
-    if (!sql)
-      return page([{ ...row, Id: account, Class: 'RF', Instrument: 'B1', Label: 'Ejemplo' }]);
-    assert.ok(sql.includes("OwnerKey = '" + account + "'"));
-    if (sql.includes(summary.object))
-      return new Response(
-        '{"done":true,"records":[{"OwnerKey":"' +
-          account +
-          '","Snapshot":"' +
-          cut +
-          '","Value":9007199254740993.7500,"Currency":"USD"}]}',
-      );
-    return asJson({
-      done: false,
-      nextRecordsUrl: '/services/data/v60.0/query/fixture-1',
-      records: [],
-    });
+    calls.push({ url, init });
+    return reply(calls.length);
   });
-  const portfolio = await api().read(account, { limit: 2 });
-  assert.equal(portfolio.total.amount, '9007199254740993.7500');
-  assert.equal(portfolio.positions[0].category, 'fixedIncome');
-  assert.equal(calls.length, 3);
+  return calls;
+}
+
+test('resumen Apex: envía solo accountId, conserva decimales como texto y fija USD', async (t) => {
+  const calls = salesforce(t, () => new Response(JSON.stringify({ ...apex, montoTotal: 313.5 })));
+  const result = await api().summary(account15);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname, '/services/apexrest/mercapital/v1/portafolio/resumen');
+  assert.deepEqual([...calls[0].url.searchParams.keys()], ['accountId']);
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer temporary');
+  assert.deepEqual(result.totalAmount, { amount: '313.5', currency: 'USD' });
+  assert.deepEqual(result.capitalInvested, { amount: '300.00', currency: 'USD' });
+  assert.equal(result.weightedYieldPercent, '6.80');
+  assert.equal(result.cutDate, '2026-06-15');
+  assert.deepEqual(result.byType, [
+    { label: 'Bono', amount: { amount: '100.00', currency: 'USD' } },
+  ]);
+  assert.deepEqual(result.bySector, []);
 });
-test('429 reintenta solo lectura, redirección de paginación y datos cruzados fallan cerrados', async (t) => {
-  let reads = 0,
-    mode = 'limit';
-  t.mock.method(global, 'fetch', async (_url, init) => {
-    if (init.method === 'POST') return asJson({ access_token: 'temporary' });
-    reads++;
-    if (mode === 'limit')
-      return new Response(null, { status: 429, headers: { 'Retry-After': '0' } });
-    if (mode === 'cursor')
-      return asJson({ done: false, records: [], nextRecordsUrl: 'https://other.example.test/' });
-    return page([{ ...row, OwnerKey: 'OTHER' }]);
-  });
-  for (mode of ['limit', 'cursor', 'other-account']) {
-    const before = reads;
-    await assert.rejects(api().read(account, { limit: 5 }), /SALESFORCE_UNAVAILABLE/);
-    assert.equal(reads - before, mode === 'limit' ? 2 : 1);
+test('resumen Apex: rendimiento nulo se conserva y no se inventa un cero', async (t) => {
+  salesforce(t, () => asJson({ ...apex, rendimientoPonderado: null }));
+  assert.equal((await api().summary(account18)).weightedYieldPercent, null);
+});
+test('resumen Apex: 404 PORTFOLIO_NO_DATA llega como dato de negocio', async (t) => {
+  salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
+  await assert.rejects(api().summary(account18), /PORTFOLIO_NO_DATA/);
+  salesforce(t, () => asJson([{ errorCode: 'NOT_FOUND' }], 404));
+  await assert.rejects(api().summary(account18), /SALESFORCE_UNAVAILABLE/);
+});
+test('resumen Apex: 400, 401, 403 y 500 se ocultan como 503 sin reintentar', async (t) => {
+  for (const status of [400, 401, 403, 500]) {
+    const calls = salesforce(t, () => asJson({ code: 'PORTFOLIO_INTERNAL_ERROR' }, status));
+    await assert.rejects(api().summary(account18), /SALESFORCE_UNAVAILABLE/);
+    assert.equal(calls.length, 1);
+    t.mock.restoreAll();
   }
+});
+test('resumen Apex: 429 reintenta una vez la lectura', async (t) => {
+  const calls = salesforce(t, (n) =>
+    n === 1 ? new Response(null, { status: 429, headers: { 'Retry-After': '0' } }) : asJson(apex),
+  );
+  assert.equal((await api().summary(account18)).accountId, account18);
+  assert.equal(calls.length, 2);
+});
+test('resumen Apex: cuenta ajena o respuesta malformada fallan cerrado', async (t) => {
+  const bad = [
+    { accountId: '001Su00000ZzZzZAAA' },
+    { fechaCorte: '2026-02-31' },
+    { fechaCorte: '15/06/2026' },
+    { montoTotal: 'abc' },
+    { capitalInvertido: null },
+    { rendimientoPonderado: true },
+    { porTipo: null },
+    { porSector: [{ etiqueta: 'X', valor: 'NaN' }] },
+    { porEmisor: [{ valor: '1.00' }] },
+  ];
+  for (const patch of bad) {
+    salesforce(t, () => asJson({ ...apex, ...patch }));
+    await assert.rejects(api().summary(account18), /SALESFORCE_UNAVAILABLE/, JSON.stringify(patch));
+    t.mock.restoreAll();
+  }
+  salesforce(t, () => asJson([apex]));
+  await assert.rejects(api().summary(account18), /SALESFORCE_UNAVAILABLE/);
+});
+test('resumen Apex: Id inválido no llama a Salesforce', async (t) => {
+  const calls = salesforce(t, () => asJson(apex));
+  await assert.rejects(api().summary("DEMO-A' OR 1=1"), /SALESFORCE_UNAVAILABLE/);
+  assert.equal(calls.length, 0);
+});
+test('un Id de 15 caracteres se compara con el de 18 que devuelve Salesforce', async (t) => {
+  salesforce(t, () => asJson({ ...apex, accountId: account15 + 'AAA' }));
+  await assert.rejects(api().summary(account15), /SALESFORCE_UNAVAILABLE/);
 });
 test('fallo OAuth queda en 503 sin repetir POST', async (t) => {
   const call = t.mock.method(global, 'fetch', async () => new Response(null, { status: 503 }));
-  await assert.rejects(api().read(account, { limit: 5 }), /SALESFORCE_UNAVAILABLE/);
+  await assert.rejects(api().summary(account18), /SALESFORCE_UNAVAILABLE/);
   assert.equal(call.mock.callCount(), 1);
 });
 test('Postmark deshabilita tracking, usa fragmento temporal y controla rechazo', async (t) => {
