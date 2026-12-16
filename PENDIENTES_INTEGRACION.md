@@ -13,6 +13,7 @@ Registrar aquí decisiones y referencias a la bóveda de secretos. Entregar cred
 | `AccountId` sintético con corte | Id de Account (15 o 18 caracteres) con corte reciente, vinculado en `account_links`. Probar además una cuenta autorizada sin corte (404) y una no vinculada (403 sin llamar a Salesforce). |
 | Clave canónica de cuenta | `account_links.account_id` debe guardar el `AccountId` de Salesforce (15 o 18). NestJS compara ambos formatos, pero es sensible a mayúsculas. |
 | Identidad técnica dedicada | El usuario temporal es administrador y lee todas las cuentas. Antes de producción: usuario de integración, preautorizado en la app, con `mc_PortafolioResumenApi`, cuentas compartidas y tokens anteriores revocados. Hasta entonces la autorización por cuenta depende solo de NestJS. |
+| Resumen aceptado en UAT | Conciliado con la pantalla del LWC (fecha, métricas y series) el 15/12/2026. Falta repetirlo con el perfil de cliente real en móvil y con los casos vacíos (corte sin posiciones y cuenta sin corte). |
 | Moneda | Salesforce no envía moneda. NestJS fija `USD` (`portfolioCurrency`). Pendiente que negocio confirme que toda la cartera está en USD. |
 | Commit de `formularioMerca` | Los cambios publicados en UAT (sin moneda ni permiso personalizado) están sin commit en la rama `feature/apex-rest-resumen-portafolio`. |
 | Fecha de corte | `cutDate` llega como `YYYY-MM-DD` sin zona. La versión anterior entregaba instantes UTC. |

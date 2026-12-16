@@ -17,6 +17,14 @@ La rama `feature/portafolio-resumen-apex` conecta NestJS con la clase `mc_Portaf
 
 `tsc` y `npm test`: **25 de 25** pasan (PostgreSQL local con esquema temporal y Salesforce simulado). Cubren conservación decimal, rendimiento `null`, 404 de negocio frente a 404 de plataforma, ocultación de 400/401/403/500, reintento ante 429, cuenta ajena, respuesta malformada, Id inválido sin llamada y 403 de cuenta no vinculada.
 
+## Conciliación con Experience Cloud (UAT)
+
+El 15 de diciembre de 2026 se comparó la respuesta de NestJS con la pantalla de Resumen del LWC en `mercapitalUAT`, para una cuenta con corte al 16/11/2026. **Coinciden** la fecha, las cuatro métricas y los importes de los 4, 3, 14 y 8 segmentos de las series por tipo, plazo, emisor y sector. Las participaciones recalculadas sobre el total de cada serie coinciden con las mostradas. Las cuatro series suman el capital invertido y este más la liquidez suma el monto total. El rendimiento llega con decimales largos y la pantalla lo redondea a dos (8,12 %).
+
+La cuenta parece contener datos reales, por lo que ni su Id, ni las cifras, ni la captura se guardan en el repositorio. La evidencia sintética de 300,00 / 13,00 / 313,00 / 6,80 sigue siendo la del caso de prueba.
+
+Para la presentación en React: la pantalla usa punto de miles y coma decimal en importes y rendimiento, punto decimal en las participaciones, ordena las series de mayor a menor importe y rotula el rendimiento «(renta fija)» como texto fijo.
+
 ## Limitaciones
 
 - No se probó contra `mercapitalUAT`: faltan credenciales, IP permitida y un `AccountId` con corte. Detalle en [pendientes](../../PENDIENTES_INTEGRACION.md).
