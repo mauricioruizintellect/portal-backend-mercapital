@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   EquityDetail,
+  LiquidityDetail,
   FixedIncomeDetail,
   noPortfolio,
   PortfolioSource,
@@ -31,6 +32,26 @@ export class MockPortfolio extends PortfolioSource {
       ],
       byIssuer: [segment('Emisor Delta (ED)', '200.00'), segment('Emisor Alfa (EA)', '100.00')],
       bySector: [segment('Financiero', '100.00')],
+    };
+  }
+  async liquidity(account: string): Promise<LiquidityDetail> {
+    if (account !== 'DEMO-A') throw noPortfolio();
+    return {
+      accountId: account,
+      cutDate: '2026-06-15',
+      movements: [
+        {
+          date: '2026-06-15',
+          description: 'Movimiento sintético',
+          previousBalance: usd('10.00'),
+          debit: usd('2.00'),
+          credit: usd('5.00'),
+          availableLiquidity: usd('13.00'),
+        },
+      ],
+      totalDebit: usd('2.00'),
+      totalCredit: usd('5.00'),
+      totalAvailableLiquidity: usd('13.00'),
     };
   }
   async equity(account: string): Promise<EquityDetail> {

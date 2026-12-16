@@ -70,7 +70,24 @@ export interface EquityDetail {
   summary: { byIssuer: EquityIssuer[]; totalEffectiveValue: Money };
   detail: { investments: EquityInvestment[]; totalEffectiveValue: Money };
 }
+export interface LiquidityMovement {
+  date: string | null;
+  description: string | null;
+  previousBalance: Money | null;
+  debit: Money | null;
+  credit: Money | null;
+  availableLiquidity: Money;
+}
+export interface LiquidityDetail {
+  accountId: string;
+  cutDate: string;
+  movements: LiquidityMovement[];
+  totalDebit: Money;
+  totalCredit: Money;
+  totalAvailableLiquidity: Money;
+}
 export abstract class PortfolioSource {
+  abstract liquidity(account: string): Promise<LiquidityDetail>;
   abstract summary(account: string): Promise<PortfolioSummary>;
   abstract equity(account: string): Promise<EquityDetail>;
   abstract fixedIncome(account: string): Promise<FixedIncomeDetail>;

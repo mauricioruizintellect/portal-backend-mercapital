@@ -373,3 +373,70 @@ test('renta variable: respuesta cruzada, cortes distintos y datos inválidos fal
   salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
   await assert.rejects(api().equity(account18), /PORTFOLIO_NO_DATA/);
 });
+
+const liquidity = {
+  accountId: account18,
+  fechaCorte: '2026-06-15',
+  movimientos: [
+    {
+      fecha: '2026-06-15',
+      descripcion: 'Primero',
+      saldoAnterior: '10.00',
+      debito: '2.00',
+      credito: '5.00',
+      liquidezDisponible: '13.00',
+    },
+    {
+      fecha: '2026-06-15',
+      descripcion: 'Segundo',
+      saldoAnterior: '20.00',
+      debito: '4.00',
+      credito: null,
+      liquidezDisponible: '16.00',
+    },
+  ],
+  totalDebito: '6.00',
+  totalCredito: '5.00',
+  totalLiquidezDisponible: '9.00',
+};
+test('liquidez: conserva orden, nulos y cierre distinto del saldo de la última fila', async (t) => {
+  const calls = salesforce(t, () => asJson(liquidity));
+  const result = await api().liquidity(account15);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname, '/services/apexrest/mercapital/v1/portafolio/liquidez');
+  assert.deepEqual([...calls[0].url.searchParams.keys()], ['accountId']);
+  assert.deepEqual(
+    result.movements.map((r) => r.description),
+    ['Primero', 'Segundo'],
+  );
+  assert.equal(result.movements[1].credit, null);
+  assert.equal(result.movements[1].availableLiquidity.amount, '16.00');
+  assert.deepEqual(result.totalAvailableLiquidity, { amount: '9.00', currency: 'USD' });
+});
+test('liquidez: corte vacío es válido y conserva cifras grandes sin redondear', async (t) => {
+  salesforce(t, () =>
+    asJson({ ...liquidity, movimientos: [], totalLiquidezDisponible: '9007199254740993.7500' }),
+  );
+  const result = await api().liquidity(account18);
+  assert.deepEqual(result.movements, []);
+  assert.equal(result.totalAvailableLiquidity.amount, '9007199254740993.7500');
+});
+test('liquidez: errores de cuenta, fechas, movimientos y totales quedan controlados', async (t) => {
+  for (const patch of [
+    { accountId: '001000000000000AAA' },
+    { fechaCorte: '2026-02-30' },
+    { movimientos: null },
+    { movimientos: [null] },
+    { movimientos: [{ ...liquidity.movimientos[0], fecha: '2026-13-01' }] },
+    { movimientos: [{ ...liquidity.movimientos[0], debito: 'invalid' }] },
+    { movimientos: [{ ...liquidity.movimientos[0], liquidezDisponible: null }] },
+    { totalCredito: null },
+    { totalDebito: 'invalid' },
+    { totalLiquidezDisponible: undefined },
+  ]) {
+    salesforce(t, () => asJson({ ...liquidity, ...patch }));
+    await assert.rejects(api().liquidity(account18), /SALESFORCE_UNAVAILABLE/);
+  }
+  salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
+  await assert.rejects(api().liquidity(account18), /PORTFOLIO_NO_DATA/);
+});

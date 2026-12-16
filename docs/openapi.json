@@ -1323,6 +1323,94 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/portfolio/liquidity": {
+      "get": {
+        "operationId": "liquidity",
+        "summary": "Consultar movimientos y cierre de Liquidez",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posiciones de renta fija en el orden de Salesforce (fecha de compra descendente), nominal total y rendimiento ponderado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiquidityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin corte disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1749,6 +1837,92 @@
           "cutDate",
           "summary",
           "detail"
+        ]
+      },
+      "LiquidityMovement": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousBalance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "debit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "credit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "availableLiquidity": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "date",
+          "description",
+          "previousBalance",
+          "debit",
+          "credit",
+          "availableLiquidity"
+        ]
+      },
+      "LiquidityDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cutDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiquidityMovement"
+            }
+          },
+          "totalDebit": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalCredit": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalAvailableLiquidity": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "accountId",
+          "cutDate",
+          "movements",
+          "totalDebit",
+          "totalCredit",
+          "totalAvailableLiquidity"
         ]
       }
     }

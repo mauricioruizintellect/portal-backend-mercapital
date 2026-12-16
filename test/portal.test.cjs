@@ -405,3 +405,18 @@ test('renta variable: ruta protegida con ambas secciones y autorización de cuen
   assert.equal((await request('DEMO-B')).status, 403);
   assert.equal((await fetch(base + '/accounts/DEMO-A/portfolio/equity')).status, 401);
 });
+
+test('liquidez: sesión y cuenta autorizada, datos privados y cierre igual al resumen sintético', async () => {
+  const tokens = await session(await setup());
+  const url = (account) => base + '/accounts/' + account + '/portfolio/liquidity';
+  assert.equal((await fetch(url('DEMO-A'))).status, 401);
+  const headers = bearer(tokens.accessToken);
+  assert.equal((await fetch(url('DEMO-B'), { headers })).status, 403);
+  const response = await fetch(url('DEMO-A'), { headers });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const detail = await response.json();
+  const summary = await (await get(tokens.accessToken)).json();
+  assert.deepEqual(detail.totalAvailableLiquidity, summary.availableLiquidity);
+  assert.equal(detail.movements[0].description, 'Movimiento sintético');
+});
