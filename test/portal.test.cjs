@@ -420,3 +420,18 @@ test('liquidez: sesión y cuenta autorizada, datos privados y cierre igual al re
   assert.deepEqual(detail.totalAvailableLiquidity, summary.availableLiquidity);
   assert.equal(detail.movements[0].description, 'Movimiento sintético');
 });
+
+test('vencimientos: autorización por cuenta y tres períodos para las tablas y gráfico', async () => {
+  const tokens = await session(await setup());
+  const url = (account) => base + '/accounts/' + account + '/portfolio/maturities';
+  assert.equal((await fetch(url('DEMO-A'))).status, 401);
+  const headers = bearer(tokens.accessToken);
+  assert.equal((await fetch(url('DEMO-B'), { headers })).status, 403);
+  const response = await fetch(url('DEMO-A'), { headers });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const result = await response.json();
+  assert.equal(result.monthlySummary.length, 3);
+  assert.equal(result.currentAndPrevious.length, 2);
+  assert.equal(result.nextMonth.length, 1);
+});

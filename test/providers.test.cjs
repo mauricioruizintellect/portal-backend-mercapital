@@ -440,3 +440,72 @@ test('liquidez: errores de cuenta, fechas, movimientos y totales quedan controla
   salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
   await assert.rejects(api().liquidity(account18), /PORTFOLIO_NO_DATA/);
 });
+
+const maturities = {
+  accountId: account18,
+  fechaCorte: '2026-01-15',
+  resumenMensual: [
+    { anio: 2025, mes: 12, capital: '100.00', interes: '5.00' },
+    { anio: 2026, mes: 1, capital: '0.00', interes: '2.00' },
+    { anio: 2026, mes: 2, capital: '50.00', interes: '3.00' },
+  ],
+  corteYAnterior: [
+    { emisor: null, fechaPago: '2025-12-01', capital: '100.00', interes: '5.00' },
+    { emisor: 'Emisor Alfa', fechaPago: '2026-01-31', capital: '0.00', interes: '2.00' },
+  ],
+  proximoMes: [
+    { emisor: 'Emisor Delta', fechaPago: '2026-02-28', capital: '50.00', interes: '3.00' },
+  ],
+  totalCapitalCorteYAnterior: '100.00',
+  totalInteresCorteYAnterior: '7.00',
+  totalCapitalProximoMes: '50.00',
+  totalInteresProximoMes: '3.00',
+};
+test('vencimientos: tres meses con cambio de año, tablas y totales sin recalcular', async (t) => {
+  const calls = salesforce(t, () => asJson(maturities));
+  const result = await api().maturities(account15);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname, '/services/apexrest/mercapital/v1/portafolio/vencimientos');
+  assert.deepEqual(
+    result.monthlySummary.map((r) => [r.year, r.month]),
+    [
+      [2025, 12],
+      [2026, 1],
+      [2026, 2],
+    ],
+  );
+  assert.equal(result.currentAndPrevious[0].issuer, null);
+  assert.equal(result.currentAndPrevious[1].capital.amount, '0.00');
+  assert.deepEqual(result.totalCapitalNextMonth, { amount: '50.00', currency: 'USD' });
+});
+test('vencimientos: vacío, decimales largos y fallos de origen', async (t) => {
+  salesforce(t, () =>
+    asJson({
+      ...maturities,
+      corteYAnterior: [],
+      proximoMes: [],
+      totalCapitalProximoMes: '9007199254740993.7500',
+    }),
+  );
+  const result = await api().maturities(account18);
+  assert.deepEqual(result.nextMonth, []);
+  assert.equal(result.totalCapitalNextMonth.amount, '9007199254740993.7500');
+  for (const patch of [
+    { accountId: '001000000000000AAA' },
+    { fechaCorte: '2026-02-30' },
+    { resumenMensual: [] },
+    { resumenMensual: [null, ...maturities.resumenMensual.slice(1)] },
+    { resumenMensual: maturities.resumenMensual.map((r) => ({ ...r, mes: 13 })) },
+    { resumenMensual: maturities.resumenMensual.map((r) => ({ ...r, anio: 2024 })) },
+    { corteYAnterior: null },
+    { proximoMes: [null] },
+    { proximoMes: [{ ...maturities.proximoMes[0], fechaPago: '2026-02-30' }] },
+    { totalCapitalProximoMes: null },
+    { totalInteresCorteYAnterior: 'invalid' },
+  ]) {
+    salesforce(t, () => asJson({ ...maturities, ...patch }));
+    await assert.rejects(api().maturities(account18), /SALESFORCE_UNAVAILABLE/);
+  }
+  salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
+  await assert.rejects(api().maturities(account18), /PORTFOLIO_NO_DATA/);
+});

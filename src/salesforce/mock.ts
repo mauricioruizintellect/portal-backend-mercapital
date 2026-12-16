@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   EquityDetail,
   LiquidityDetail,
+  MaturitiesDetail,
   FixedIncomeDetail,
   noPortfolio,
   PortfolioSource,
@@ -32,6 +33,44 @@ export class MockPortfolio extends PortfolioSource {
       ],
       byIssuer: [segment('Emisor Delta (ED)', '200.00'), segment('Emisor Alfa (EA)', '100.00')],
       bySector: [segment('Financiero', '100.00')],
+    };
+  }
+  async maturities(account: string): Promise<MaturitiesDetail> {
+    if (account !== 'DEMO-A') throw noPortfolio();
+    return {
+      accountId: account,
+      cutDate: '2026-06-15',
+      monthlySummary: [
+        { year: 2026, month: 5, capital: usd('100.00'), interest: usd('5.00') },
+        { year: 2026, month: 6, capital: usd('0.00'), interest: usd('2.00') },
+        { year: 2026, month: 7, capital: usd('50.00'), interest: usd('3.00') },
+      ],
+      currentAndPrevious: [
+        {
+          issuer: 'Emisor Alfa',
+          paymentDate: '2026-05-01',
+          capital: usd('100.00'),
+          interest: usd('5.00'),
+        },
+        {
+          issuer: 'Emisor Alfa',
+          paymentDate: '2026-06-30',
+          capital: usd('0.00'),
+          interest: usd('2.00'),
+        },
+      ],
+      totalCapitalCurrentAndPrevious: usd('100.00'),
+      totalInterestCurrentAndPrevious: usd('7.00'),
+      nextMonth: [
+        {
+          issuer: 'Emisor Delta',
+          paymentDate: '2026-07-31',
+          capital: usd('50.00'),
+          interest: usd('3.00'),
+        },
+      ],
+      totalCapitalNextMonth: usd('50.00'),
+      totalInterestNextMonth: usd('3.00'),
     };
   }
   async liquidity(account: string): Promise<LiquidityDetail> {

@@ -13,3 +13,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Renta Variable vía Apex REST](2026-12-15-renta-variable-portafolio-apex-rest.md) preparada en `feature/portafolio-renta-variable`, con validación en UAT pendiente.
 
 [Liquidez vía Apex REST](2026-12-15-liquidez-portafolio-apex-rest.md) implementada en `feature/portafolio-liquidez`, con pruebas Apex y GET real verificados en UAT.
+
+[Vencimientos vía Apex REST](2026-12-15-vencimientos-portafolio-apex-rest.md) implementado en `feature/portafolio-vencimientos`, con pruebas Apex y datos visibles de escritorio cotejados en UAT.

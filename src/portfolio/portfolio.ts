@@ -86,7 +86,31 @@ export interface LiquidityDetail {
   totalCredit: Money;
   totalAvailableLiquidity: Money;
 }
+export interface MaturityPayment {
+  issuer: string | null;
+  paymentDate: string;
+  capital: Money;
+  interest: Money;
+}
+export interface MaturityMonth {
+  year: number;
+  month: number;
+  capital: Money;
+  interest: Money;
+}
+export interface MaturitiesDetail {
+  accountId: string;
+  cutDate: string;
+  monthlySummary: MaturityMonth[];
+  currentAndPrevious: MaturityPayment[];
+  totalCapitalCurrentAndPrevious: Money;
+  totalInterestCurrentAndPrevious: Money;
+  nextMonth: MaturityPayment[];
+  totalCapitalNextMonth: Money;
+  totalInterestNextMonth: Money;
+}
 export abstract class PortfolioSource {
+  abstract maturities(account: string): Promise<MaturitiesDetail>;
   abstract liquidity(account: string): Promise<LiquidityDetail>;
   abstract summary(account: string): Promise<PortfolioSummary>;
   abstract equity(account: string): Promise<EquityDetail>;

@@ -106,3 +106,11 @@ Consultar `GET /accounts/{accountId}/portfolio/liquidity` con la sesión actual.
 La API conserva el orden de Salesforce, por fecha y creación ascendentes, y los resultados calculados por el controlador. El saldo de cada fila usa su propio saldo anterior. El cierre usa el saldo anterior del primer movimiento más todos los créditos menos todos los débitos. Si los saldos de origen son inconsistentes, el último saldo por fila puede diferir del cierre. Mostrar el cierre de `totalAvailableLiquidity` en el pie de la tabla.
 
 Un corte existente sin movimientos devuelve lista vacía y los totales cero calculados por Salesforce. Una cuenta sin corte devuelve 404. Una lectura fallida o inválida devuelve 503. Para conciliar con la tarjeta B de Resumen, comprobar que ambas respuestas corresponden al mismo corte. Las fechas iguales pueden identificar cortes distintos si existen duplicados en origen.
+
+## Vencimientos
+
+Consultar `GET /accounts/{accountId}/portfolio/maturities`. Devuelve fecha de corte, tres períodos en `monthlySummary`, las tablas `currentAndPrevious` y `nextMonth` y los cuatro totales de capital e interés. Cada pago incluye `issuer`, `paymentDate`, `capital` e `interest`. Cada período incluye `year`, `month`, `capital` e `interest`. Mes y año son enteros. Los importes son cadenas decimales exactas con USD.
+
+La ventana comprende meses completos, el anterior, el del corte y el siguiente. La tabla `currentAndPrevious` incluye el mes anterior y el mes del corte, incluso los pagos posteriores al día de corte dentro de ese mes. `nextMonth` incluye el siguiente mes completo. Mantener el orden de fecha de pago ascendente de Salesforce, con empates sin garantía. Mostrar capital e interés en barras apiladas y los totales por tabla que aporta la fuente.
+
+Un corte existente sin pagos conserva los tres períodos con ceros y las tablas vacías. El controlador convierte capital e interés nulos de origen a cero. Esos resultados calculados se conservan. Cuenta sin corte devuelve 404, cuenta no vinculada devuelve 403 y una lectura inválida devuelve 503.
