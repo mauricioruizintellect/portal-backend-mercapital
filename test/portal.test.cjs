@@ -389,3 +389,19 @@ test('el login actualiza parámetros antiguos de Argon2id', async () => {
     false,
   );
 });
+
+test('renta variable: ruta protegida con ambas secciones y autorización de cuenta', async () => {
+  const tokens = await session(await setup());
+  const request = (account) =>
+    fetch(base + '/accounts/' + account + '/portfolio/equity', {
+      headers: bearer(tokens.accessToken),
+    });
+  const response = await request('DEMO-A');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = await response.json();
+  assert.equal(body.summary.totalEffectiveValue.amount, '200.00');
+  assert.equal(body.detail.investments[0].quantity, '10.00');
+  assert.equal((await request('DEMO-B')).status, 403);
+  assert.equal((await fetch(base + '/accounts/DEMO-A/portfolio/equity')).status, 401);
+});

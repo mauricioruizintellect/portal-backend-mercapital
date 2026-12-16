@@ -90,3 +90,11 @@ El ejemplo abrevia la lista. Las posiciones llegan por fecha de compra descenden
 | 429 RATE_LIMIT | Indicar que debe esperar antes de repetir la acción. |
 | 503 SALESFORCE_UNAVAILABLE | Mostrar indisponibilidad temporal. Conservar el estado de error y el requestId. |
 | 503 MAIL_UNAVAILABLE | Permitir iniciar de nuevo el paso de envío. |
+
+## Renta Variable
+
+Consultar `GET /accounts/{accountId}/portfolio/equity` con la sesión actual. Devuelve `accountId`, `cutDate`, `summary` (lista `byIssuer` y `totalEffectiveValue`) y `detail` (lista `investments` y `totalEffectiveValue`). Cada fila por emisor incluye `issuer`, `memoUrl`, `maxMarketPrice`, `totalEffectiveValue` y `totalQuantity`. Cada inversión incluye `issuer`, `purchaseDate`, `type`, `purchasePrice`, `marketPrice`, `quantity`, `effectiveValue` y `memoUrl`.
+
+Los precios e importes incluyen moneda USD. Las cantidades son cadenas decimales sin moneda. Los nulos de origen se conservan. El precio de mercado del resumen es el máximo calculado por Salesforce para el grupo. Cada total procede de su propio método Apex. El detalle conserva el orden de fecha de compra descendente, con empates sin garantía. La agrupación sigue el nombre y la URL del emisor. Publicar boletín cuando `memoUrl` contenga un enlace https.
+
+Un corte sin posiciones devuelve las dos listas vacías y los totales de origen. Una cuenta sin corte devuelve 404. Fechas distintas entre las dos lecturas o datos malformados se reportan como 503. Las dos llamadas Apex eligen independientemente su último corte. Los DTO solo permiten comparar fechas, por lo que un empate entre cortes con igual fecha requiere conciliación en UAT.

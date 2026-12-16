@@ -45,3 +45,7 @@ Las etapas siguientes completan la paridad del MVP con Experience Cloud. Resumen
 3. **Compras y ventas.** Acordar objeto, cuenta, fecha, tipo, estado, moneda, importe y orden estable. Implementar lectura paginada por cuenta, con filtros de rango y operación. Validar los casos sin historial y de indisponibilidad.
 4. **Servicio al cliente.** Acordar campos obligatorios, relación con el solicitante local y cuenta, estados y clave de correlación externa única. Conectar `Submissions` a la creación autorizada. La API futura recibirá `Idempotency-Key` UUID. Repetir el mismo cuerpo devuelve el identificador consolidado, y cambiarlo devuelve conflicto. Una reserva sin confirmación requiere buscar por correlación en Salesforce antes de resolverla. Listado y detalle requieren filtrar simultáneamente por cuenta y solicitante. El diseño excluye adjuntos y chat.
 5. **Asesor.** Acordar relación vigente con la cuenta, visibilidad del nombre/cargo, foto y canales de contacto autorizados. Definir tratamiento de asignación o foto ausente.
+
+## Renta Variable verificada en UAT
+
+Backend y wrapper de ambas secciones implementados. El propietario desplegó Apex en UAT. Pasaron sus cuatro pruebas y la lectura con las credenciales de integración. Se cotejaron los valores visibles de ambas tablas con las capturas. Quedan pendientes los nombres de emisor, los destinos concretos de los enlaces y la vista móvil. [Ficha de entrega](docs/desarrollos/2026-12-15-renta-variable-portafolio-apex-rest.md)
