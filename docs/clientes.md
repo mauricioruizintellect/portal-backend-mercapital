@@ -79,7 +79,7 @@ El ejemplo abrevia las series. `cutDate` es una fecha de negocio sin zona (`YYYY
 }
 ```
 
-El ejemplo abrevia la lista. Las posiciones llegan por fecha de compra descendente, que es el orden inicial de la pestaña: la tabla permite reordenar en el cliente. **Incluye las posiciones vencidas**, así que su nominal total puede diferir del capital de Resumen, que las excluye. `weightedYieldPercent` está en puntos porcentuales, puede traer muchos decimales y es `null` si ninguna fila lo permite calcular («Sin datos» en pantalla). Fechas, emisor, tipo, rendimiento y nominal por fila pueden ser `null`: no mostrarlos como cero. `memoUrl` solo llega si es https. Si existe, enlazarlo con `rel="noopener noreferrer"`.
+El ejemplo abrevia la lista. Las posiciones llegan por fecha de compra descendente, que es el orden inicial de la pestaña. Entre filas con la misma fecha el orden no es estable: desempatar en el cliente. La tabla permite reordenar. **Incluye las posiciones vencidas**, así que su nominal total puede diferir del capital de Resumen, que las excluye. `weightedYieldPercent` está en puntos porcentuales, puede traer muchos decimales y es `null` si ninguna fila lo permite calcular («Sin datos» en pantalla). Fechas, emisor, tipo, rendimiento y nominal por fila pueden ser `null`: no mostrarlos como cero. `memoUrl` solo llega si es https. Si existe, enlazarlo con `rel="noopener noreferrer"`.
 
 | Respuesta | Comportamiento del cliente |
 | --- | --- |

@@ -24,16 +24,17 @@ La validación de `cutDate` lanzaba `RangeError` con fechas imposibles como `202
 
 ## Limitaciones
 
-- Probado por HTTP desde NestJS contra UAT (200, 17 posiciones). Falta la comparación columna a columna con la pestaña del LWC.
+- Conciliado con la pestaña del LWC. Falta repetir en móvil y con casos vacíos.
+- Entre filas con la misma fecha de compra el orden no es estable: la consulta del controlador no desempata y no se modifica (restricción del proyecto). El cliente debe ordenar con su propio desempate.
 - Las pruebas Apex no fijan `memoUrl` porque `Emisor__c.URL_Memo_Financieto__c` no está en el proyecto SFDX local.
 - Misma advertencia de Resumen: el controlador de la comunidad lee en `without sharing` y la identidad temporal es administradora, así que la autorización por cuenta depende de NestJS.
 
 ## Prueba en UAT
 
-Cuenta con corte real, a través de NestJS: 200, fecha de corte, lista de posiciones con enlaces de memo https, nominal total y rendimiento ponderado. Comprobación cruzada con Resumen: el nominal total del detalle excede al importe de renta fija de Resumen exactamente en las dos posiciones vencidas, y el rendimiento ponderado del detalle difiere del de Resumen por incluirlas. Es lo que predice el inventario. No se guardan cifras ni emisores porque la cuenta parece real.
+Cuenta con corte real, a través de NestJS: 200, fecha de corte, lista de posiciones con enlaces de memo https, nominal total y rendimiento ponderado. Comprobación cruzada con Resumen: el nominal total del detalle excede al importe de renta fija de Resumen exactamente en las dos posiciones vencidas, y el rendimiento ponderado del detalle difiere del de Resumen por incluirlas. Es lo que predice el inventario. **Conciliación con el LWC:** coinciden las 17 filas (emisor, fechas, tipo, rendimiento, nominal), qué filas llevan enlace de memo, el nominal total y el rendimiento ponderado. El LWC formatea el rendimiento con dos decimales (`7.0996` se ve `7,10%`). Única diferencia: el orden entre filas que comparten fecha de compra, que Apex no fija. No se guardan cifras ni emisores porque la cuenta parece real.
 
 **Incidente.** El primer intento falló con `invalid_app_access`: el despliegue de la política de la External Client App reinició la preautorización de usuarios. Se repitió en Setup y el manifiesto de clases dejó de incluir la app.
 
 ## Siguiente paso
 
-Comparar con la pestaña del LWC para la misma cuenta y corte: columnas, orden, totales y rendimiento. Después, Renta Variable.
+Renta Variable.
