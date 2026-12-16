@@ -65,6 +65,29 @@ export class SalesforceTransport {
     }
   }
 
+  async apexPost(bearer: string, path: string, body: unknown): Promise<Row> {
+    try {
+      const response = await fetch(new URL('/services/apexrest' + path, this.settings.origin), {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          Authorization: 'Bearer ' + bearer,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw unavailable();
+      }
+      return await json(response);
+    } catch {
+      throw unavailable();
+    }
+  }
+
   async pdf(bearer: string, version: string): Promise<Response> {
     if (!/^068[A-Za-z0-9]{15}$/.test(version)) throw unavailable();
     try {
@@ -109,7 +132,10 @@ export class SalesforceTransport {
       try {
         const response = await fetch(url, {
           redirect: 'error',
-          headers: { Authorization: 'Bearer ' + bearer, Accept: 'application/json' },
+          headers: {
+            Authorization: 'Bearer ' + bearer,
+            Accept: 'application/json',
+          },
           // Apex calcula el resumen y consulta liquidez: necesita más margen que el token.
           signal: AbortSignal.timeout(8000),
         });

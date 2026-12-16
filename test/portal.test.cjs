@@ -481,3 +481,106 @@ test('compras-ventas: filtros, paginación, detalle y aislamiento por cuenta', a
   }
   assert.equal((await fetch(root('DEMO-A') + '/invalid', { headers })).status, 400);
 });
+
+test('servicio: creación idempotente, DTO estricto y aislamiento entre solicitantes', async () => {
+  const a = await session(await setup());
+  const b = await session(await setup());
+  const root = '/accounts/DEMO-A/requests';
+  const read = (path, token = a.accessToken) =>
+    fetch(base + root + path, { headers: bearer(token) });
+  const create = (body, key = randomUUID(), token = a.accessToken, account = 'DEMO-A') =>
+    fetch(base + '/accounts/' + account + '/requests', {
+      method: 'POST',
+      headers: {
+        ...bearer(token),
+        'content-type': 'application/json',
+        'idempotency-key': key,
+      },
+      body: JSON.stringify(body),
+    });
+  const body = {
+    requestType: 'Otras solicitudes',
+    detail: 'Solicitud sintética',
+    orderIds: [],
+  };
+  const options = await read('/options');
+  assert.equal(options.status, 200);
+  const choices = await options.json();
+  assert.equal(choices.requestTypes.length, 6);
+  assert.equal(choices.requestTypes[5].showInvestments, false);
+  const key = randomUUID();
+  const first = await create(body, key);
+  assert.equal(first.status, 201);
+  const { requestId } = await first.json();
+  assert.deepEqual(await (await create(body, key)).json(), { requestId });
+  assert.equal((await create({ ...body, detail: 'Cambió' }, key)).status, 409);
+  assert.equal((await create({ ...body, userId: randomUUID() })).status, 400);
+  assert.equal((await create(body, 'invalid')).status, 400);
+  assert.equal((await create(body, randomUUID(), a.accessToken, 'DEMO-B')).status, 403);
+  assert.equal(first.headers.get('cache-control'),'no-store');
+  assert.equal((await read('')).status,404);
+  assert.equal((await read('/'+requestId)).status,404);
+  // La misma clave pertenece a otro solicitante; no reutiliza el caso ajeno.
+  const other=await create(body,key,b.accessToken);
+  assert.equal(other.status,201);
+  assert.notEqual((await other.json()).requestId,requestId);
+  assert.equal((await create({ ...body, orderIds: ['a02000000000001AAA'] })).status, 400);
+  const selected = {
+    ...body,
+    requestType: 'Solicitar documentos de una inversión',
+    orderIds: ['a02000000000002AAA'],
+  };
+  const fixedKey = randomUUID();
+  assert.equal((await create(selected, fixedKey)).status, 400);
+  assert.equal(
+    (await create({ ...selected, orderIds: ['a02000000000001AAA'] }, fixedKey)).status,
+    201,
+  );
+
+});
+
+test('servicio: conciliación de escritura ambigua no repite la creación', async () => {
+  const tokens = await session(await setup());
+  const identity = await app.get(Sessions).authenticate(tokens.accessToken, 'android');
+  const submissions = app.get(Submissions);
+  const key = randomUUID(),
+    body = { subject: 'Otras solicitudes', message: 'Sintético', orderIds: [] };
+  let writes = 0;
+  const write = async () => {
+    writes++;
+    throw Error('respuesta perdida');
+  };
+  await assert.rejects(
+    submissions.create(identity, 'DEMO-A', key, body, write),
+    /SUBMISSION_UNCONFIRMED/,
+  );
+  assert.equal(
+    await submissions.create(
+      identity,
+      'DEMO-A',
+      key,
+      body,
+      write,
+      async () => '500000000000001AAA',
+    ),
+    '500000000000001AAA',
+  );
+  assert.equal(
+    await submissions.create(identity, 'DEMO-A', key, body, write),
+    '500000000000001AAA',
+  );
+  assert.equal(writes, 1);
+});
+
+test('servicio: fallo antes de intentar la escritura libera la reserva', async () => {
+  const tokens=await session(await setup());
+  const identity=await app.get(Sessions).authenticate(tokens.accessToken,'android');
+  const submissions=app.get(Submissions);
+  const key=randomUUID(),body={subject:'Otras solicitudes',message:'Sintético',orderIds:[]};
+  let writes=0;
+  const write=async()=>{writes++;return '500000000000001AAA';};
+  await assert.rejects(submissions.create(identity,'DEMO-A',key,body,write,undefined,async()=>{throw unavailable();}),/SALESFORCE_UNAVAILABLE/);
+  assert.equal(writes,0);
+  assert.equal(await submissions.create(identity,'DEMO-A',key,body,write),'500000000000001AAA');
+  assert.equal(writes,1);
+});
