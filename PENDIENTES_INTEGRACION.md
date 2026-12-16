@@ -53,3 +53,7 @@ Backend y wrapper de ambas secciones implementados. El propietario desplegó Ape
 ## Liquidez verificada en UAT
 
 Backend, pruebas y OpenAPI preparados. El wrapper existente se incorporó a `feature/apex-rest-liquidez-integracion` de Salesforce, con acceso en permission set y manifiesto. Desplegada por el propietario. Cinco pruebas Apex aprobadas y GET real verificado con credenciales de integración. El cierre coincide con Resumen para la misma cuenta y corte. Fecha e importes de la fila y los totales conciliados con la captura de escritorio. Pendientes descripción literal, casos vacíos en pantalla y vista móvil. [Ficha de Liquidez](docs/desarrollos/2026-12-15-liquidez-portafolio-apex-rest.md)
+
+## Vencimientos verificados en UAT
+
+Backend y wrapper con prueba, acceso y manifiesto preparados. Desplegado por el propietario. Cuatro pruebas Apex aprobadas y GET real validado. Fechas, importes y totales de las dos tablas y tres sumas mensuales conciliados con la captura de escritorio. Pendientes nombres de emisor, geometría de barras, estados vacíos y vista móvil. [Ficha de Vencimientos](docs/desarrollos/2026-12-15-vencimientos-portafolio-apex-rest.md)

@@ -1411,6 +1411,94 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/portfolio/maturities": {
+      "get": {
+        "operationId": "maturities",
+        "summary": "Consultar pagos y resumen mensual de Vencimientos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posiciones de renta fija en el orden de Salesforce (fecha de compra descendente), nominal total y rendimiento ponderado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaturitiesDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin corte disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1923,6 +2011,116 @@
           "totalDebit",
           "totalCredit",
           "totalAvailableLiquidity"
+        ]
+      },
+      "MaturityPayment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "capital": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "interest": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "issuer",
+          "paymentDate",
+          "capital",
+          "interest"
+        ]
+      },
+      "MaturityMonth": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "capital": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "interest": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "year",
+          "month",
+          "capital",
+          "interest"
+        ]
+      },
+      "MaturitiesDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cutDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "monthlySummary": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/MaturityMonth"
+            }
+          },
+          "currentAndPrevious": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaturityPayment"
+            }
+          },
+          "totalCapitalCurrentAndPrevious": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalInterestCurrentAndPrevious": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "nextMonth": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaturityPayment"
+            }
+          },
+          "totalCapitalNextMonth": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "totalInterestNextMonth": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "accountId",
+          "cutDate",
+          "monthlySummary",
+          "currentAndPrevious",
+          "totalCapitalCurrentAndPrevious",
+          "totalInterestCurrentAndPrevious",
+          "nextMonth",
+          "totalCapitalNextMonth",
+          "totalInterestNextMonth"
         ]
       }
     }

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import {
   EquityDetail,
   LiquidityDetail,
+  MaturitiesDetail,
+  MaturityPayment,
   FixedIncomeDetail,
   FixedIncomeInvestment,
   idPattern,
@@ -78,6 +80,26 @@ function series(value: unknown): Segment[] {
     return { label: text(item.etiqueta), amount: usd(item.valor) };
   });
 }
+function payments(value: unknown): MaturityPayment[] {
+  if (!Array.isArray(value)) throw unavailable();
+  return value.map((row: Row) => {
+    if (!row || typeof row !== 'object') throw unavailable();
+    return {
+      issuer: optionalText(row.emisor),
+      paymentDate: cutDate(row.fechaPago),
+      capital: usd(row.capital),
+      interest: usd(row.interes),
+    };
+  });
+}
+function calendarInteger(value: unknown, min: number, max: number): number {
+  // El transporte conserva todos los números JSON como lexemas decimales.
+  const raw = text(value);
+  if (!/^\d+$/.test(raw)) throw unavailable();
+  const number = Number(raw);
+  if (!Number.isInteger(number) || number < min || number > max) throw unavailable();
+  return number;
+}
 function cutDate(value: unknown): string {
   const result = text(value);
   const parsed = new Date(result + 'T00:00:00Z');
@@ -119,6 +141,35 @@ export class SalesforcePortfolio extends PortfolioSource {
       byTerm: series(body.porPlazo),
       byIssuer: series(body.porEmisor),
       bySector: series(body.porSector),
+    };
+  }
+
+  async maturities(account: string): Promise<MaturitiesDetail> {
+    const body = await this.read(account, '/mercapital/v1/portafolio/vencimientos');
+    const date = cutDate(body.fechaCorte);
+    if (!Array.isArray(body.resumenMensual) || body.resumenMensual.length !== 3)
+      throw unavailable();
+    const monthlySummary = body.resumenMensual.map((row: Row, index: number) => {
+      if (!row || typeof row !== 'object') throw unavailable();
+      const year = calendarInteger(row.anio, 1, 9999);
+      const month = calendarInteger(row.mes, 1, 12);
+      const expected = new Date(date + 'T00:00:00Z');
+      expected.setUTCDate(1);
+      expected.setUTCMonth(expected.getUTCMonth() + index - 1);
+      if (expected.getUTCFullYear() !== year || expected.getUTCMonth() + 1 !== month)
+        throw unavailable();
+      return { year, month, capital: usd(row.capital), interest: usd(row.interes) };
+    });
+    return {
+      accountId: account,
+      cutDate: date,
+      monthlySummary,
+      currentAndPrevious: payments(body.corteYAnterior),
+      totalCapitalCurrentAndPrevious: usd(body.totalCapitalCorteYAnterior),
+      totalInterestCurrentAndPrevious: usd(body.totalInteresCorteYAnterior),
+      nextMonth: payments(body.proximoMes),
+      totalCapitalNextMonth: usd(body.totalCapitalProximoMes),
+      totalInterestNextMonth: usd(body.totalInteresProximoMes),
     };
   }
 
