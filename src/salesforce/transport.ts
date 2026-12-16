@@ -1,6 +1,7 @@
 import { HttpException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Config } from '../config';
+import { missingStatement } from '../documents/statements';
 import { noPortfolio } from '../portfolio/portfolio';
 
 export const unavailable = () => new ServiceUnavailableException('SALESFORCE_UNAVAILABLE');
@@ -63,6 +64,42 @@ export class SalesforceTransport {
     }
   }
 
+  async pdf(bearer: string, version: string): Promise<Response> {
+    if (!/^068[A-Za-z0-9]{15}$/.test(version)) throw unavailable();
+    try {
+      const response = await fetch(
+        new URL(
+          '/services/data/v66.0/sobjects/ContentVersion/' + version + '/VersionData',
+          this.settings.origin,
+        ),
+        {
+          redirect: 'error',
+          headers: { Authorization: 'Bearer ' + bearer },
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+      if (response.status !== 200) {
+        await response.body?.cancel();
+        throw unavailable();
+      }
+      // El tipo PDF se verificó en los metadatos autorizados. Salesforce puede servir el Blob como octet-stream.
+      const headers = new Headers(response.headers);
+      const type = headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+      if (
+        type !== 'application/pdf' &&
+        type !== 'application/octet-stream' &&
+        type !== 'application/octetstream'
+      ) {
+        await response.body?.cancel();
+        throw unavailable();
+      }
+      headers.set('content-type', 'application/pdf');
+      return new Response(response.body, { status: 200, headers });
+    } catch {
+      throw unavailable();
+    }
+  }
+
   // Un único 404 de la clase REST es dato de negocio; el resto de fallos no se expone al cliente.
   async apexGet(bearer: string, path: string, params: Record<string, string>): Promise<Row> {
     const url = new URL('/services/apexrest' + path, this.settings.origin);
@@ -78,6 +115,7 @@ export class SalesforceTransport {
         if (response.ok) return await json(response);
         if (response.status === 404) {
           const data = await json(response).catch(() => null);
+          if (data?.code === 'STATEMENT_NOT_FOUND') throw missingStatement();
           throw data?.code === 'PORTFOLIO_NO_DATA' ? noPortfolio() : unavailable();
         }
         await response.body?.cancel();

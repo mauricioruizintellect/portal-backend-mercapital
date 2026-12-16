@@ -57,3 +57,7 @@ Backend, pruebas y OpenAPI preparados. El wrapper existente se incorporó a `fea
 ## Vencimientos verificados en UAT
 
 Backend y wrapper con prueba, acceso y manifiesto preparados. Desplegado por el propietario. Cuatro pruebas Apex aprobadas y GET real validado. Fechas, importes y totales de las dos tablas y tres sumas mensuales conciliados con la captura de escritorio. Pendientes nombres de emisor, geometría de barras, estados vacíos y vista móvil. [Ficha de Vencimientos](docs/desarrollos/2026-12-15-vencimientos-portafolio-apex-rest.md)
+
+## Estados de Cuenta preparados
+
+Listar los últimos tres cortes con PDF y descargar por documento autorizado. El wrapper fue desplegado por el propietario y sus dos pruebas Apex pasaron. La lectura real devuelve tres cortes con dos PDF en la cuenta indicada. Ambos archivos se descargaron con la identidad técnica y se verificaron firma PDF y tamaño. Pendiente cotejo visual del listado y móvil. El propietario autorizó la descarga binaria por streaming. Confirmar visualmente el agrupamiento de cortes y archivos, incluidos los cortes sin PDF. [Ficha de Estados de Cuenta](docs/desarrollos/2026-12-16-estados-de-cuenta.md)

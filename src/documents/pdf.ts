@@ -17,11 +17,20 @@ export async function statementPdf(response: Response): Promise<Readable> {
     await response.body?.cancel();
     throw invalid();
   }
-  const body = response.body;
+  const reader = response.body.getReader();
+  let first: ReadableStreamReadResult<Uint8Array>;
+  try {
+    first = await reader.read();
+    if (first.done || first.value.length === 0 || first.value.length > maxPdfBytes) throw invalid();
+  } catch {
+    await reader.cancel().catch(() => undefined);
+    throw invalid();
+  }
+  const initial = first.value;
   async function* chunks() {
-    const reader = body.getReader();
-    let bytes = 0;
+    let bytes = initial.length;
     try {
+      yield initial;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -29,11 +38,16 @@ export async function statementPdf(response: Response): Promise<Readable> {
         if (bytes > maxPdfBytes) throw invalid();
         yield value;
       }
-      if (bytes === 0) throw invalid();
+      if (length !== null && bytes !== Number(length)) throw invalid();
     } finally {
-      await reader.cancel();
+      await reader.cancel().catch(() => undefined);
       reader.releaseLock();
     }
   }
-  return Readable.from(chunks(), { objectMode: false, highWaterMark: 64 * 1024 });
+  const stream = Readable.from(chunks(), { objectMode: false, highWaterMark: 64 * 1024 });
+  // También liberar la lectura remota si el cliente abandona antes de consumir el primer chunk.
+  stream.once('close', () => {
+    void reader.cancel().catch(() => undefined);
+  });
+  return stream;
 }

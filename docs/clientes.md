@@ -114,3 +114,13 @@ Consultar `GET /accounts/{accountId}/portfolio/maturities`. Devuelve fecha de co
 La ventana comprende meses completos, el anterior, el del corte y el siguiente. La tabla `currentAndPrevious` incluye el mes anterior y el mes del corte, incluso los pagos posteriores al día de corte dentro de ese mes. `nextMonth` incluye el siguiente mes completo. Mantener el orden de fecha de pago ascendente de Salesforce, con empates sin garantía. Mostrar capital e interés en barras apiladas y los totales por tabla que aporta la fuente.
 
 Un corte existente sin pagos conserva los tres períodos con ceros y las tablas vacías. El controlador convierte capital e interés nulos de origen a cero. Esos resultados calculados se conservan. Cuenta sin corte devuelve 404, cuenta no vinculada devuelve 403 y una lectura inválida devuelve 503.
+
+## Estados de Cuenta
+
+Consultar `GET /accounts/{accountId}/statements` con la sesión actual. La respuesta incluye `accountId` y hasta tres `cuts`, con `cutId`, `cutDate` y `files`. Cada PDF incluye `documentId` y `title`. Un corte puede tener varios archivos o ninguno. Una cuenta sin cortes devuelve una lista vacía. La indisponibilidad del proveedor devuelve 503.
+
+Para descargar, solicitar `GET /accounts/{accountId}/statements/{documentId}/pdf` con las mismas credenciales. El backend vuelve a autorizar la cuenta y el vínculo documento–corte. La respuesta es PDF con `Content-Disposition: attachment` y `Cache-Control: no-store`. Los Id de los archivos se obtienen del listado. La API admite documentos PDF cuyo título empieza por «Estado de Cuenta», vinculados a los tres cortes de la cuenta. Un archivo ajeno, retirado o fuera de ese alcance devuelve 404.
+
+Los tres cortes y su fecha reproducen el alcance observado en el controlador de la comunidad. El aviso para solicitar estados anteriores debe llevar al módulo Servicio al Cliente del portal. El límite de descarga es 8 MiB y el timeout remoto es quince segundos. Ante un fallo a mitad de transmisión, la descarga se interrumpe. El cliente debe mostrar error y permitir un reintento manual autenticado.
+
+En React, descargar mediante fetch con `credentials: 'include'` o Authorization según el cliente. Verificar el estado HTTP antes de crear un Blob temporal y liberar su Object URL al terminar. En Kotlin, escribir el cuerpo por streaming a un archivo privado. La URL pertenece a la API autenticada del portal.
