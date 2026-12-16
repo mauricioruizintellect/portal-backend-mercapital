@@ -1147,6 +1147,94 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/portfolio/fixed-income": {
+      "get": {
+        "operationId": "portfolioFixedIncome",
+        "summary": "Consultar el detalle de renta fija del último corte de una cuenta autorizada",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posiciones de renta fija en el orden de Salesforce (fecha de compra descendente), nominal total y rendimiento ponderado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedIncomeDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin corte disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1317,6 +1405,95 @@
           "byTerm",
           "byIssuer",
           "bySector"
+        ]
+      },
+      "FixedIncomeInvestment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "maturityDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "yieldPercent": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "description": "Puntos porcentuales."
+          },
+          "nominalValue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "memoUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "pattern": "^https://",
+            "description": "Solo https."
+          }
+        },
+        "required": [
+          "issuer",
+          "purchaseDate",
+          "maturityDate",
+          "type",
+          "yieldPercent",
+          "nominalValue",
+          "memoUrl"
+        ]
+      },
+      "FixedIncomeDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cutDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "investments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixedIncomeInvestment"
+            }
+          },
+          "totalNominalValue": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "weightedYieldPercent": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "description": "Puntos porcentuales. Puede traer muchos decimales o ser null."
+          }
+        },
+        "required": [
+          "accountId",
+          "cutDate",
+          "investments",
+          "totalNominalValue",
+          "weightedYieldPercent"
         ]
       }
     }

@@ -61,6 +61,26 @@ Consultar `GET /accounts` para obtener los identificadores autorizados. Hay hast
 
 El ejemplo abrevia las series. `cutDate` es una fecha de negocio sin zona (`YYYY-MM-DD`): presentarla sin convertir husos horarios. Los importes son texto decimal: en Kotlin usar `BigDecimal(String)` y en React conservar el texto durante la presentación. `weightedYieldPercent` está en puntos porcentuales (`"6.80"` es 6,80 %), puede traer muchos decimales y es `null` si no existe: no mostrarlo como 0. Las cuatro series pueden llegar vacías y su orden no está garantizado. Ordenar por importe y calcular el total y las participaciones con la suma de **cada serie**: la de sector puede sumar menos que el capital invertido.
 
+### Renta fija
+
+`GET /accounts/{accountId}/portfolio/fixed-income` devuelve las posiciones de renta fija del último corte, sin parámetros.
+
+```json
+{
+  "accountId": "DEMO-A",
+  "cutDate": "2026-06-15",
+  "investments": [{
+    "issuer": "Emisor Alfa (EA)", "purchaseDate": "2026-03-10", "maturityDate": "2027-06-10",
+    "type": "BON", "yieldPercent": "8.00",
+    "nominalValue": {"amount": "60.00", "currency": "USD"}, "memoUrl": null
+  }],
+  "totalNominalValue": {"amount": "150.00", "currency": "USD"},
+  "weightedYieldPercent": "9.0344827586206896551724137931034"
+}
+```
+
+El ejemplo abrevia la lista. Las posiciones llegan por fecha de compra descendente, que es el orden inicial de la pestaña. Entre filas con la misma fecha el orden no es estable: desempatar en el cliente. La tabla permite reordenar. **Incluye las posiciones vencidas**, así que su nominal total puede diferir del capital de Resumen, que las excluye. `weightedYieldPercent` está en puntos porcentuales, puede traer muchos decimales y es `null` si ninguna fila lo permite calcular («Sin datos» en pantalla). Fechas, emisor, tipo, rendimiento y nominal por fila pueden ser `null`: no mostrarlos como cero. `memoUrl` solo llega si es https. Si existe, enlazarlo con `rel="noopener noreferrer"`.
+
 | Respuesta | Comportamiento del cliente |
 | --- | --- |
 | 400 INVALID_REQUEST | Corregir el cuerpo o los filtros. |

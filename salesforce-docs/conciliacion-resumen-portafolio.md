@@ -2,6 +2,8 @@
 
 Esta ficha permite comparar la página **Mi Portafolio** y una lectura autorizada de Salesforce para la misma cuenta sintética y el mismo corte. Los valores esperados se derivan del inventario y del código exportado. La columna de observación se completa durante la prueba. [Inventario](inventario-portafolio-home.md#cotejo-con-el-bundle-y-la-clase-exportados)
 
+> **Resultado en UAT (2026-12-15):** la lectura de NestJS coincide con la pantalla del LWC para una cuenta con corte real. Detalle sin cifras en la [ficha de entrega](../docs/desarrollos/2026-12-15-resumen-portafolio-apex-rest.md). La tabla siguiente sigue siendo la plantilla del caso sintético.
+
 ## Datos de prueba
 
 Usar una cuenta sintética y un corte del **15/06/2026**, con moneda USD para todos los importes del caso. Confirmar que la comunidad selecciona ese corte. Registrar su identificador como referencia de la prueba si está disponible mediante lectura autorizada.

@@ -13,8 +13,12 @@ Registrar aquí decisiones y referencias a la bóveda de secretos. Entregar cred
 | `AccountId` sintético con corte | Id de Account (15 o 18 caracteres) con corte reciente, vinculado en `account_links`. Probar además una cuenta autorizada sin corte (404) y una no vinculada (403 sin llamar a Salesforce). |
 | Clave canónica de cuenta | `account_links.account_id` debe guardar el `AccountId` de Salesforce (15 o 18). NestJS compara ambos formatos, pero es sensible a mayúsculas. |
 | Identidad técnica dedicada | El usuario temporal es administrador y lee todas las cuentas. Antes de producción: usuario de integración, preautorizado en la app, con `mc_PortafolioResumenApi`, cuentas compartidas y tokens anteriores revocados. Hasta entonces la autorización por cuenta depende solo de NestJS. |
+| Resumen aceptado en UAT | Conciliado con la pantalla del LWC (fecha, métricas y series) el 15/12/2026. Falta repetirlo con el perfil de cliente real en móvil y con los casos vacíos (corte sin posiciones y cuenta sin corte). |
 | Moneda | Salesforce no envía moneda. NestJS fija `USD` (`portfolioCurrency`). Pendiente que negocio confirme que toda la cartera está en USD. |
-| Commit de `formularioMerca` | Los cambios publicados en UAT (sin moneda ni permiso personalizado) están sin commit en la rama `feature/apex-rest-resumen-portafolio`. |
+| Renta Fija aceptada en UAT | Conciliada con la pestaña del LWC el 15/12/2026 (17 filas, columnas, enlaces, total y rendimiento). El nominal total supera al de Resumen exactamente en las posiciones vencidas. Falta repetirlo con perfil de cliente en móvil y con una cuenta sin posiciones de renta fija. |
+| Despliegue de la External Client App | Redesplegar la política `mc_NestPortafolioUat` reinicia la preautorización de usuarios (`invalid_app_access`). Las clases se despliegan con `package-portafolio-resumen-rest.xml`, que ya no la incluye. La app tiene su manifiesto aparte. |
+| Renta Fija: campo del memo financiero | `Emisor__c.URL_Memo_Financieto__c` existe en UAT y devuelve enlaces https, pero no está versionado en el proyecto SFDX. Traerlo con `sf project retrieve start`. |
+| Liquidez | Wrapper preparado en `formularioMerca` (rama `feature/apex-rest-liquidez-portafolio`, commit `556b555`), sin permission set ni manifiesto y sin lado NestJS. |
 | Fecha de corte | `cutDate` llega como `YYYY-MM-DD` sin zona. La versión anterior entregaba instantes UTC. |
 | Cuota y latencia | Cada consulta emite un token y ejecuta Apex (resumen y liquidez). Medir latencia con datos reales, valorar caché de token y límites de la organización. |
 

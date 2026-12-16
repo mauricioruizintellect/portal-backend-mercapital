@@ -15,4 +15,9 @@ export class PortfolioController {
     const authorized = await this.accounts.require(req.identity, params.accountId);
     return this.source.summary(authorized);
   }
+  @Get('fixed-income')
+  async fixedIncome(@Req() req: AuthRequest, @Param() params: AccountParams) {
+    const authorized = await this.accounts.require(req.identity, params.accountId);
+    return this.source.fixedIncome(authorized);
+  }
 }
