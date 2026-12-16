@@ -37,6 +37,10 @@ import { StatementsController } from './documents/controller';
 import { StatementSource } from './documents/statements';
 import { MockStatements } from './documents/mock';
 import { SalesforceStatements } from './documents/real';
+import { TransactionsController } from './transactions/controller';
+import { TransactionSource } from './transactions/transactions';
+import { SalesforceTransactions } from './transactions/real';
+import { MockTransactions } from './transactions/mock';
 import { Submissions } from './requests/submissions';
 
 @Controller('health')
@@ -67,6 +71,7 @@ class ApiContract {
 
 @Module({
   controllers: [
+    TransactionsController,
     StatementsController,
     AccountsController,
     ApiContract,
@@ -101,6 +106,12 @@ class ApiContract {
       useFactory: (c: Config, t: SalesforceTransport) =>
         c.salesforce === 'mock' ? new MockStatements() : new SalesforceStatements(t),
     },
+    {
+      provide: TransactionSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockTransactions() : new SalesforceTransactions(t),
+    },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
 })
@@ -118,6 +129,7 @@ const codes: Record<number, string> = {
 };
 const domainCodes = new Set([
   'STATEMENT_NOT_FOUND',
+  'ORDER_NOT_FOUND',
   'DOCUMENT_UNAVAILABLE',
   'ORIGIN_DENIED',
   'JSON_REQUIRED',

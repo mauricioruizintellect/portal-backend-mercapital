@@ -454,3 +454,30 @@ test('estados: listado y PDF requieren sesión y vínculo de cuenta',async()=>{
  assert.equal((await fetch(baseUrl('DEMO-A')+'/069000000000002AAA/pdf',{headers})).status,404);
  assert.equal((await fetch(baseUrl('DEMO-A')+'/invalid/pdf',{headers})).status,400);
 });
+
+test('compras-ventas: filtros, paginación, detalle y aislamiento por cuenta', async () => {
+  const tokens = await session(await setup()),
+    headers = bearer(tokens.accessToken);
+  const root = (account) => base + '/accounts/' + account + '/transactions';
+  assert.equal((await fetch(root('DEMO-A'))).status, 401);
+  assert.equal((await fetch(root('DEMO-B'), { headers })).status, 403);
+  const response = await fetch(root('DEMO-A') + '?type=Compra&pageSize=1', { headers });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const list = await response.json();
+  assert.equal(list.orders.length, 1);
+  assert.equal(list.totalFilteredOrders, 1);
+  const id = list.orders[0].orderId;
+  assert.equal((await fetch(root('DEMO-A') + '/' + id, { headers })).status, 200);
+  assert.equal((await fetch(root('DEMO-B') + '/' + id, { headers })).status, 403);
+  for (const query of [
+    '?from=2026-02-30',
+    '?from=2026-06-15&to=2026-06-01',
+    '?pageSize=51',
+    '?type=Transferencia',
+    '?unexpected=true',
+  ]) {
+    assert.equal((await fetch(root('DEMO-A') + query, { headers })).status, 400);
+  }
+  assert.equal((await fetch(root('DEMO-A') + '/invalid', { headers })).status, 400);
+});

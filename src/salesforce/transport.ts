@@ -1,6 +1,7 @@
 import { HttpException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Config } from '../config';
+import { missingOrder } from '../transactions/transactions';
 import { missingStatement } from '../documents/statements';
 import { noPortfolio } from '../portfolio/portfolio';
 
@@ -115,6 +116,7 @@ export class SalesforceTransport {
         if (response.ok) return await json(response);
         if (response.status === 404) {
           const data = await json(response).catch(() => null);
+          if (data?.code === 'ORDER_NOT_FOUND') throw missingOrder();
           if (data?.code === 'STATEMENT_NOT_FOUND') throw missingStatement();
           throw data?.code === 'PORTFOLIO_NO_DATA' ? noPortfolio() : unavailable();
         }

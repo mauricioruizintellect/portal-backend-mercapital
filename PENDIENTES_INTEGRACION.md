@@ -61,3 +61,7 @@ Backend y wrapper con prueba, acceso y manifiesto preparados. Desplegado por el 
 ## Estados de Cuenta preparados
 
 Listar los últimos tres cortes con PDF y descargar por documento autorizado. El wrapper fue desplegado por el propietario y sus dos pruebas Apex pasaron. La lectura real devuelve tres cortes con dos PDF en la cuenta indicada. Ambos archivos se descargaron con la identidad técnica y se verificaron firma PDF y tamaño. Pendiente cotejo visual del listado y móvil. El propietario autorizó la descarga binaria por streaming. Confirmar visualmente el agrupamiento de cortes y archivos, incluidos los cortes sin PDF. [Ficha de Estados de Cuenta](docs/desarrollos/2026-12-16-estados-de-cuenta.md)
+
+## Mis Compras-Ventas verificado en UAT
+
+Listado y detalle implementados en backend y wrapper. El origen limita a 500 órdenes de 24 meses. Validar volumen y permisos del usuario técnico sobre Orden_de_Negociacion__c y conciliar el modal con UAT. Desplegado por el propietario. Dos pruebas Apex aprobadas y GET real de listado y detalle validado. Fechas, tipos y nominales de las 14 filas y total cotejados con la captura. Pendientes campos de texto, modal y móvil. [Ficha de implementación](docs/desarrollos/2026-12-16-mis-compras-ventas.md)
