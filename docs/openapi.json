@@ -2129,6 +2129,191 @@
         },
         "description": "El backend deriva userId de la sesión. Tipos certificado, dividendos y otras solicitudes requieren orderIds vacío. ContactId queda vacío en Salesforce. Una respuesta ambigua solo se concilia mediante lectura; no se repite el POST remoto."
       }
+    },
+    "/accounts/{accountId}/advisor": {
+      "get": {
+        "operationId": "advisor",
+        "summary": "Ficha local del asesor identificado por el correo del Owner",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha local o estado vacío",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAdvisor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cuenta inexistente o no visible en Salesforce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o creación no confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Salesforce solo aporta ownerEmail. Los datos e imagen se administran localmente. Un asesor sin coincidencia activa devuelve advisor null; un fallo Salesforce devuelve 503. Respuesta no-store."
+      }
+    },
+    "/accounts/{accountId}/advisor/photo": {
+      "get": {
+        "operationId": "advisorPhoto",
+        "summary": "Foto local del asesor vigente de la cuenta",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Imagen almacenada en PostgreSQL",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ADVISOR_PHOTO_NOT_FOUND si no hay asesor local activo o foto; cuenta no visible también puede devolver 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o creación no confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Revalida sesión, cuenta y Owner. PNG o JPEG de hasta 2 MiB; no-store y nosniff. Sin carga pública: administración mediante CLI. En web usar cookies de sesión o descarga autenticada a Blob; Android envía Bearer. Nunca colocar tokens en la URL."
+      }
     }
   },
   "components": {
@@ -3150,6 +3335,65 @@
           },
           "sourceLimitReached": {
             "type": "boolean"
+          }
+        }
+      },
+      "Advisor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "email",
+          "phone",
+          "mobile",
+          "photoUrl",
+          "whatsappUrl"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "mobile": {
+            "type": "string",
+            "nullable": true
+          },
+          "photoUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ruta relativa de la API para descargar la foto con sesión autorizada. No incluye tokens."
+          },
+          "whatsappUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Se construye con el celular local, o teléfono si falta celular, conservando solo dígitos."
+          }
+        }
+      },
+      "AccountAdvisor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId",
+          "advisor"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "advisor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Advisor"
+              }
+            ],
+            "nullable": true
           }
         }
       }

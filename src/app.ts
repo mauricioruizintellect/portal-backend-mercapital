@@ -46,6 +46,11 @@ import { RequestSource } from './requests/service-requests';
 import { SalesforceRequests } from './requests/real';
 import { MockRequests } from './requests/mock';
 import { Submissions } from './requests/submissions';
+import { AdvisorController } from './advisors/controller';
+import { Advisors } from './advisors/advisors';
+import { AdvisorOwnerSource } from './advisors/advisor';
+import { SalesforceAdvisorOwner } from './advisors/real';
+import { MockAdvisorOwner } from './advisors/mock';
 
 @Controller('health')
 class Health {
@@ -75,6 +80,7 @@ class ApiContract {
 
 @Module({
   controllers: [
+    AdvisorController,
     RequestsController,
     TransactionsController,
     StatementsController,
@@ -94,6 +100,7 @@ class ApiContract {
     Accounts,
     SalesforceTransport,
     Submissions,
+    Advisors,
     {
       provide: Mail,
       inject: [Config],
@@ -123,6 +130,12 @@ class ApiContract {
       useFactory: (c: Config, t: SalesforceTransport) =>
         c.salesforce === 'mock' ? new MockRequests() : new SalesforceRequests(t),
     },
+    {
+      provide: AdvisorOwnerSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockAdvisorOwner() : new SalesforceAdvisorOwner(t),
+    },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
 })
@@ -139,6 +152,7 @@ const codes: Record<number, string> = {
   503: 'UNAVAILABLE',
 };
 const domainCodes = new Set([
+  'ADVISOR_PHOTO_NOT_FOUND',
   'STATEMENT_NOT_FOUND',
   'ORDER_NOT_FOUND',
   'DOCUMENT_UNAVAILABLE',

@@ -584,3 +584,64 @@ test('servicio: fallo antes de intentar la escritura libera la reserva', async (
   assert.equal(await submissions.create(identity,'DEMO-A',key,body,write),'500000000000001AAA');
   assert.equal(writes,1);
 });
+
+test('asesor: catálogo local, foto autorizada y match vigente por correo del Owner',async(t)=>{
+ const {Advisors}=require('../dist/advisors/advisors');
+ const {AdvisorOwnerSource}=require('../dist/advisors/advisor');
+ const advisors=app.get(Advisors),owner=app.get(AdvisorOwnerSource);
+ const tokens=await session(await setup()),headers=bearer(tokens.accessToken);
+ const root=(account='DEMO-A')=>base+'/accounts/'+account+'/advisor';
+ const get=(path='',h=headers)=>fetch(root()+path,{headers:h});
+ assert.equal((await get('',{})).status,401);
+ assert.equal((await fetch(root('DEMO-B'),{headers})).status,403);
+ assert.deepEqual(await (await get()).json(),{accountId:'DEMO-A',advisor:null});
+ await advisors.save({email:' ASESOR@example.test ',name:'Asesor Local Sintético',phone:null,mobile:'+593 999 000 001',active:true});
+ const r=await get();assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ const data=(await r.json()).advisor;
+ assert.equal(data.name,'Asesor Local Sintético');assert.equal(data.email,'asesor@example.test');
+ assert.equal(data.whatsappUrl,'https://wa.me/593999000001');assert.equal(data.phone,null);assert.equal(data.photoUrl,null);
+ assert.equal((await get('/photo')).status,404);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=','base64');
+ await advisors.setPhoto('asesor@example.test',png);
+ const withPhoto=(await (await get()).json()).advisor;
+ assert.equal(withPhoto.photoUrl,'/api/v1/accounts/DEMO-A/advisor/photo');
+ const photo=await get('/photo');assert.equal(photo.status,200);assert.equal(photo.headers.get('content-type'),'image/png');
+ assert.equal(photo.headers.get('cache-control'),'no-store');assert.equal(photo.headers.get('x-content-type-options'),'nosniff');
+ assert.deepEqual(Buffer.from(await photo.arrayBuffer()),png);
+ assert.equal((await get('/photo',{})).status,401);
+ assert.equal((await fetch(root('DEMO-B')+'/photo',{headers})).status,403);
+ // La carga se administra por CLI, nunca desde una sesión de cliente.
+ assert.equal((await fetch(root()+'/photo',{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'})).status,404);
+ await advisors.save({email:'asesor@example.test',name:'Nombre Actualizado',phone:'02 222 2222',mobile:null,active:true});
+ assert.equal((await get('/photo')).status,200);
+ assert.equal((await (await get()).json()).advisor.whatsappUrl,'https://wa.me/022222222');
+ await advisors.save({email:'segundo@example.test',name:'Segundo Asesor Sintético',phone:null,mobile:null,active:true});
+ const stub=t.mock.method(owner,'email',async()=> 'segundo@example.test');
+ assert.equal((await (await get()).json()).advisor.name,'Segundo Asesor Sintético');
+ assert.equal((await get('/photo')).status,404);
+ stub.mock.mockImplementation(async()=> 'sin-coincidencia@example.test');
+ assert.equal((await (await get()).json()).advisor,null);
+ stub.mock.mockImplementation(async()=>{throw unavailable();});
+ assert.equal((await get()).status,503);assert.equal((await get('/photo')).status,503);
+ stub.mock.restore();
+ await advisors.deactivate('asesor@example.test');assert.equal((await (await get()).json()).advisor,null);
+ assert.equal((await get('/photo')).status,404);
+});
+
+test('asesor: CLI guarda ficha, carga y retira foto sin exponer datos',async()=>{
+ const {mkdtemp,writeFile,rm}=require('node:fs/promises');const {join}=require('node:path');const {tmpdir}=require('node:os');
+ const {Advisors}=require('../dist/advisors/advisors');const advisors=app.get(Advisors);
+ const folder=await mkdtemp(join(tmpdir(),'advisor-cli-'));const config=join(folder,'asesor.json'),image=join(folder,'foto.png');
+ const command=(...args)=>execFileSync(process.execPath,['dist/advisors/admin.js',...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+ try{
+  await writeFile(config,JSON.stringify({email:' CLI@example.test ',name:'Asesor CLI Sintético',phone:null,mobile:null,active:true}));
+  assert.equal(command('save',config).trim(),'Operación de asesor completada.');
+  assert.equal((await advisors.find('cli@example.test')).name,'Asesor CLI Sintético');
+  await writeFile(image,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=','base64'));
+  command('photo','cli@example.test',image);assert.equal((await advisors.photo('cli@example.test')).type,'image/png');
+  command('remove-photo','cli@example.test');await assert.rejects(advisors.photo('cli@example.test'),/ADVISOR_PHOTO_NOT_FOUND/);
+  await writeFile(config,JSON.stringify({email:'cli@example.test',name:'Otro',unknown:true}));assert.throws(()=>command('save',config));
+  assert.equal((await advisors.find('cli@example.test')).name,'Asesor CLI Sintético');
+  command('deactivate','cli@example.test');assert.equal(await advisors.find('cli@example.test'),undefined);
+ }finally{await rm(folder,{recursive:true,force:true});}
+});

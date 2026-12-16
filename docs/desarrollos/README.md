@@ -21,3 +21,7 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Mis Compras-Ventas](2026-12-16-mis-compras-ventas.md) con listado, detalle, filtros y paginación verificados en UAT. Cotejo visual del modal pendiente.
 
 [Servicio al Cliente](2026-12-16-servicio-al-cliente.md) preparado con identidad local, inversiones del LWC y creación idempotente. Desplegado por el propietario y formulario cotejado con UAT. Pendiente asignar el permission set al usuario técnico para la conciliación interna de envíos. El MVP replica formulario y envío, sin historial de casos.
+
+[Evaluación de Mi Asesor](../../salesforce-docs/inventario-mi-asesor.md): relación Account.Owner y campos verificados en lectura. La decisión posterior usa ficha y fotografía locales.
+
+[Mi Asesor con catálogo local](2026-12-16-mi-asesor-local.md): tabla advisors, CLI de carga y consulta protegida, con 63 pruebas backend aprobadas. Desplegado por el propietario y probado contra UAT con catálogo/foto temporales; carga definitiva y cotejo visual pendientes.

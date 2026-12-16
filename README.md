@@ -58,3 +58,5 @@ En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un
 - [Contrato OpenAPI](docs/openapi.json) y [guía de integración React y Kotlin](docs/clientes.md).
 - [Operación en Ubuntu, artefacto, respaldos y restauración](ops/OPERACION.md).
 - [Configuración pendiente y criterios para la segunda entrega](PENDIENTES_INTEGRACION.md).
+
+La ficha y fotografía de **Mi Asesor** se administran localmente; Salesforce identifica al asesor por correo del Owner. Consulta [la guía de carga y operación](docs/desarrollos/2026-12-16-mi-asesor-local.md).
