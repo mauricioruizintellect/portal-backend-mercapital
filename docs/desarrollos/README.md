@@ -9,3 +9,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 | 2026-12-15 | [Resumen de portafolio vía Apex REST](2026-12-15-resumen-portafolio-apex-rest.md) | `feature/portafolio-resumen-apex` |
 | 2026-12-15 | [Renta Fija vía Apex REST](2026-12-15-renta-fija-portafolio-apex-rest.md) | `feature/portafolio-renta-fija` |
 | 2026-12-15 | [Traspaso para continuar con Renta Variable](traspaso-renta-variable.md) | `feature/portafolio-renta-variable` |
+
+[Renta Variable vía Apex REST](2026-12-15-renta-variable-portafolio-apex-rest.md) preparada en `feature/portafolio-renta-variable`, con validación en UAT pendiente.

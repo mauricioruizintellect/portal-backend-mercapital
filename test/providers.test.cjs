@@ -280,3 +280,96 @@ test('PDF se transmite por chunks y se interrumpe al superar 8 MiB aun sin Conte
   }, /DOCUMENT_UNAVAILABLE/);
   assert.equal(canceled, true);
 });
+
+const equity = {
+  accountId: account18,
+  resumen: {
+    fechaCorte: '2026-06-15',
+    totalValorEfectivo: '200.00',
+    porEmisor: [
+      {
+        emisor: 'Emisor Delta',
+        memoUrl: 'https://example.test/boletin',
+        precioMercadoMax: '20.00',
+        valorEfectivoTotal: '200.00',
+        cantidadTotal: '10.00',
+      },
+    ],
+  },
+  detalle: {
+    fechaCorte: '2026-06-15',
+    totalValorEfectivo: '200.00',
+    inversiones: [
+      {
+        emisor: 'Emisor Delta',
+        fechaCompra: '2026-04-10',
+        tipo: 'ACC',
+        precioCompra: '18.00',
+        precioMercado: '20.00',
+        cantidad: '10.00',
+        valorEfectivo: '200.00',
+        memoUrl: null,
+      },
+    ],
+  },
+};
+test('renta variable: un GET, ambos bloques, precisión y cantidades sin moneda', async (t) => {
+  const calls = salesforce(t, () => asJson(equity));
+  const result = await api().equity(account15);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname, '/services/apexrest/mercapital/v1/portafolio/renta-variable');
+  assert.equal(result.summary.byIssuer[0].totalQuantity, '10.00');
+  assert.deepEqual(result.detail.investments[0].purchasePrice, {
+    amount: '18.00',
+    currency: 'USD',
+  });
+  assert.equal(result.summary.byIssuer[0].memoUrl, 'https://example.test/boletin');
+});
+test('renta variable: nulos, enlaces inseguros y listas vacías conservan significado', async (t) => {
+  salesforce(t, () =>
+    asJson({
+      ...equity,
+      detalle: {
+        ...equity.detalle,
+        inversiones: [
+          {
+            emisor: null,
+            fechaCompra: null,
+            tipo: null,
+            precioCompra: null,
+            precioMercado: null,
+            cantidad: null,
+            valorEfectivo: null,
+            memoUrl: 'javascript:alert(1)',
+          },
+        ],
+      },
+    }),
+  );
+  const row = (await api().equity(account18)).detail.investments[0];
+  assert.ok(Object.values(row).every((v) => v === null));
+  salesforce(t, () =>
+    asJson({
+      ...equity,
+      resumen: { ...equity.resumen, porEmisor: [], totalValorEfectivo: '0.00' },
+      detalle: { ...equity.detalle, inversiones: [], totalValorEfectivo: '0.00' },
+    }),
+  );
+  assert.deepEqual((await api().equity(account18)).summary.byIssuer, []);
+});
+test('renta variable: respuesta cruzada, cortes distintos y datos inválidos fallan cerrados', async (t) => {
+  for (const patch of [
+    { accountId: '001000000000000AAA' },
+    { resumen: null },
+    { detalle: { ...equity.detalle, fechaCorte: '2026-06-14' } },
+    { detalle: { ...equity.detalle, fechaCorte: '2026-13-40' } },
+    { detalle: { ...equity.detalle, inversiones: [null] } },
+    { resumen: { ...equity.resumen, totalValorEfectivo: 'error' } },
+    { resumen: { ...equity.resumen, porEmisor: [{}] } },
+  ]) {
+    salesforce(t, () => asJson({ ...equity, ...patch }));
+    await assert.rejects(api().equity(account18), /SALESFORCE_UNAVAILABLE/);
+  }
+  salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
+  await assert.rejects(api().equity(account18), /PORTFOLIO_NO_DATA/);
+});

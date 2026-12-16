@@ -21,7 +21,7 @@ Hoja para el agente que implementa la pestaña Renta Variable de Mi Portafolio. 
 | Resumen | Fusionado | `mc_PortafolioResumenRest`, desplegada | Conciliada con el LWC |
 | Renta Fija | Fusionado | `mc_PortafolioRentaFijaRest`, desplegada | Conciliada con el LWC |
 | Liquidez | Sin hacer | Wrapper listo en la rama `feature/apex-rest-liquidez-portafolio` de `formularioMerca` (commit `556b555`), sin permission set ni manifiesto | No desplegada |
-| Renta Variable | Sin hacer | Sin hacer | Sin hacer |
+| Renta Variable | Implementada localmente en `feature/portafolio-renta-variable` | Wrapper con ambas secciones preparado en `feature/apex-rest-renta-variable-portafolio` | Desplegada por el propietario, pruebas Apex y GET real verificados. Valores visibles cotejados con capturas de escritorio |
 | Vencimientos | Sin hacer | Sin hacer | Sin hacer |
 
 **Pendiente de decisión del propietario:** el PR de `formularioMerca` (`feature/apex-rest-renta-fija-portafolio`). Tiene push, pero contra `main` mostraría 108 archivos y unas 7.200 líneas porque su historial incluye la exportación de la comunidad y Resumen, que nunca llegaron a `main`. Opciones: abrirlo tal cual (recomendado como borrador), dividirlo o dejarlo.
@@ -54,7 +54,7 @@ Son **dos** métodos de `PortafolioRentaVariableController`, que lee `Portafolio
 | `getResumenPorEmisor(accountId)` | `porEmisor[]` con `emisor`, `precioMercadoMax` (máximo de `Precio_Mercado__c` del grupo), `valorEfectivoTotal`, `cantidadTotal` y `memoUrl`, más `totalValorEfectivo` | `ORDER BY Emisor__r.Name` |
 | `getDetalleRentaVariable(accountId)` | `inversiones[]` con `emisor`, `fechaCompra`, `tipo`, `precioCompra`, `precioMercado`, `cantidad`, `valorEfectivo`, y totales | `ORDER BY FechaCompra__c DESC`, sin desempate |
 
-**Decisión de diseño abierta:** ¿un wrapper con las dos partes o dos wrappers? Se recomienda **uno solo**, `mc_PortafolioRentaVariableRest`, con ambas secciones en la misma respuesta porque la pestaña las muestra juntas. Implica llamar a dos métodos del controlador, a diferencia de las pestañas anteriores. Confírmalo con el propietario antes de escribirlo. Lee antes `detalleRentaVariable` y `resumenRentaVariable` en `force-app/main/default/lwc/` de `formularioMerca` para fijar columnas, totales y formatos.
+**Decisión implementada:** un wrapper, `mc_PortafolioRentaVariableRest`, devuelve ambas secciones de la pestaña. Llama una vez a cada uno de los dos métodos existentes. Lee antes `detalleRentaVariable` y `resumenRentaVariable` en `force-app/main/default/lwc/` de `formularioMerca` para fijar columnas, totales y formatos.
 
 ## Lecciones aprendidas
 
@@ -82,9 +82,7 @@ Son **dos** métodos de `PortafolioRentaVariableController`, que lee `Portafolio
 
 ## Siguiente paso
 
-1. Pregunta al propietario las dos decisiones abiertas: el PR de `formularioMerca` y un wrapper frente a dos.
-2. Crea una rama en cada repositorio. En `Portalwebmc`, parte de `main`.
-3. Implementa el wrapper Apex con su prueba, el permission set, el manifiesto y el contrato.
-4. Pide autorización para `--dry-run`, luego para desplegar. Prueba el GET real.
-5. Pide una captura de las dos secciones del LWC para la misma cuenta y concilia como en Resumen y Renta Fija.
-6. Después, Liquidez (wrapper ya escrito) y Vencimientos.
+El backend y el wrapper único ya están preparados, con pruebas locales, permission set, manifiesto y contrato. Se eligió una respuesta con ambos bloques porque la pestaña los presenta juntos. [Ficha de implementación](2026-12-15-renta-variable-portafolio-apex-rest.md)
+
+1. Completar la comparación de nombres de emisor, destinos de enlaces y vista móvil. La compilación Apex, sus pruebas y el GET real ya se verificaron en UAT.
+2. Resolver con el propietario el PR de Renta Fija de `formularioMerca`. Continuar con Liquidez y Vencimientos.

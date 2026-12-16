@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  EquityDetail,
   FixedIncomeDetail,
   noPortfolio,
   PortfolioSource,
@@ -30,6 +31,40 @@ export class MockPortfolio extends PortfolioSource {
       ],
       byIssuer: [segment('Emisor Delta (ED)', '200.00'), segment('Emisor Alfa (EA)', '100.00')],
       bySector: [segment('Financiero', '100.00')],
+    };
+  }
+  async equity(account: string): Promise<EquityDetail> {
+    if (account !== 'DEMO-A') throw noPortfolio();
+    return {
+      accountId: account,
+      cutDate: '2026-06-15',
+      summary: {
+        byIssuer: [
+          {
+            issuer: 'Emisor Delta',
+            memoUrl: null,
+            maxMarketPrice: usd('20.00'),
+            totalEffectiveValue: usd('200.00'),
+            totalQuantity: '10.00',
+          },
+        ],
+        totalEffectiveValue: usd('200.00'),
+      },
+      detail: {
+        investments: [
+          {
+            issuer: 'Emisor Delta',
+            purchaseDate: '2026-04-10',
+            type: 'ACC',
+            purchasePrice: usd('18.00'),
+            marketPrice: usd('20.00'),
+            quantity: '10.00',
+            effectiveValue: usd('200.00'),
+            memoUrl: null,
+          },
+        ],
+        totalEffectiveValue: usd('200.00'),
+      },
     };
   }
   // Tres bonos sintéticos, uno vencido: el detalle de renta fija sí lo cuenta.

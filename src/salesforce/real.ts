@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  EquityDetail,
   FixedIncomeDetail,
   FixedIncomeInvestment,
   idPattern,
@@ -117,6 +118,55 @@ export class SalesforcePortfolio extends PortfolioSource {
       byTerm: series(body.porPlazo),
       byIssuer: series(body.porEmisor),
       bySector: series(body.porSector),
+    };
+  }
+
+  async equity(account: string): Promise<EquityDetail> {
+    const body = await this.read(account, '/mercapital/v1/portafolio/renta-variable');
+    const summary = body.resumen as Row;
+    const detail = body.detalle as Row;
+    if (
+      !summary ||
+      !detail ||
+      !Array.isArray(summary.porEmisor) ||
+      !Array.isArray(detail.inversiones)
+    )
+      throw unavailable();
+    const date = cutDate(summary.fechaCorte);
+    if (cutDate(detail.fechaCorte) !== date) throw unavailable();
+    return {
+      accountId: account,
+      cutDate: date,
+      summary: {
+        byIssuer: summary.porEmisor.map((row: Row) => {
+          if (!row || typeof row !== 'object') throw unavailable();
+          return {
+            issuer: optionalText(row.emisor),
+            memoUrl: memoLink(row.memoUrl),
+            maxMarketPrice: row.precioMercadoMax === null ? null : usd(row.precioMercadoMax),
+            totalEffectiveValue:
+              row.valorEfectivoTotal === null ? null : usd(row.valorEfectivoTotal),
+            totalQuantity: optionalAmount(row.cantidadTotal),
+          };
+        }),
+        totalEffectiveValue: usd(summary.totalValorEfectivo),
+      },
+      detail: {
+        investments: detail.inversiones.map((row: Row) => {
+          if (!row || typeof row !== 'object') throw unavailable();
+          return {
+            issuer: optionalText(row.emisor),
+            purchaseDate: optionalDate(row.fechaCompra),
+            type: optionalText(row.tipo),
+            purchasePrice: row.precioCompra === null ? null : usd(row.precioCompra),
+            marketPrice: row.precioMercado === null ? null : usd(row.precioMercado),
+            quantity: optionalAmount(row.cantidad),
+            effectiveValue: row.valorEfectivo === null ? null : usd(row.valorEfectivo),
+            memoUrl: memoLink(row.memoUrl),
+          };
+        }),
+        totalEffectiveValue: usd(detail.totalValorEfectivo),
+      },
     };
   }
 

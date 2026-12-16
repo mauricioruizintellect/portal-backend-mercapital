@@ -1235,6 +1235,94 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/portfolio/equity": {
+      "get": {
+        "operationId": "equity",
+        "summary": "Consultar resumen por emisor y detalle de Renta Variable",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posiciones de renta fija en el orden de Salesforce (fecha de compra descendente), nominal total y rendimiento ponderado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin corte disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1494,6 +1582,173 @@
           "investments",
           "totalNominalValue",
           "weightedYieldPercent"
+        ]
+      },
+      "EquityIssuer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "memoUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "pattern": "^https://",
+            "description": "Solo https."
+          },
+          "maxMarketPrice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "totalEffectiveValue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "totalQuantity": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+          }
+        },
+        "required": [
+          "issuer",
+          "memoUrl",
+          "maxMarketPrice",
+          "totalEffectiveValue",
+          "totalQuantity"
+        ]
+      },
+      "EquityInvestment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "purchaseDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "purchasePrice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "marketPrice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(\\.\\d+)?$"
+          },
+          "effectiveValue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "memoUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "pattern": "^https://",
+            "description": "Solo https."
+          }
+        },
+        "required": [
+          "issuer",
+          "purchaseDate",
+          "type",
+          "purchasePrice",
+          "marketPrice",
+          "quantity",
+          "effectiveValue",
+          "memoUrl"
+        ]
+      },
+      "EquityDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cutDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "byIssuer": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EquityIssuer"
+                }
+              },
+              "totalEffectiveValue": {
+                "$ref": "#/components/schemas/Money"
+              }
+            },
+            "required": [
+              "byIssuer",
+              "totalEffectiveValue"
+            ]
+          },
+          "detail": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "investments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EquityInvestment"
+                }
+              },
+              "totalEffectiveValue": {
+                "$ref": "#/components/schemas/Money"
+              }
+            },
+            "required": [
+              "investments",
+              "totalEffectiveValue"
+            ]
+          }
+        },
+        "required": [
+          "accountId",
+          "cutDate",
+          "summary",
+          "detail"
         ]
       }
     }

@@ -47,8 +47,32 @@ export interface FixedIncomeDetail {
   totalNominalValue: Money;
   weightedYieldPercent: string | null;
 }
+export interface EquityIssuer {
+  issuer: string | null;
+  memoUrl: string | null;
+  maxMarketPrice: Money | null;
+  totalEffectiveValue: Money | null;
+  totalQuantity: string | null;
+}
+export interface EquityInvestment {
+  issuer: string | null;
+  purchaseDate: string | null;
+  type: string | null;
+  purchasePrice: Money | null;
+  marketPrice: Money | null;
+  quantity: string | null;
+  effectiveValue: Money | null;
+  memoUrl: string | null;
+}
+export interface EquityDetail {
+  accountId: string;
+  cutDate: string;
+  summary: { byIssuer: EquityIssuer[]; totalEffectiveValue: Money };
+  detail: { investments: EquityInvestment[]; totalEffectiveValue: Money };
+}
 export abstract class PortfolioSource {
   abstract summary(account: string): Promise<PortfolioSummary>;
+  abstract equity(account: string): Promise<EquityDetail>;
   abstract fixedIncome(account: string): Promise<FixedIncomeDetail>;
 }
 export const noPortfolio = () => new NotFoundException('PORTFOLIO_NO_DATA');
