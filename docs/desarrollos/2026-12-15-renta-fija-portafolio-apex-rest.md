@@ -6,7 +6,7 @@ La rama `feature/portafolio-renta-fija` añade la pestaña Renta Fija de Mi Port
 
 | Área | Comportamiento |
 | --- | --- |
-| Salesforce (`formularioMerca`, rama `feature/apex-rest-renta-fija-portafolio`) | `mc_PortafolioRentaFijaRest` delega en `PortafolioRentaFijaController.getDetalleRentaFija`, con prueba Apex, permission set y manifiesto. **No desplegado ni validado.** Solo se comprobó su sintaxis con `prettier-plugin-apex`. |
+| Salesforce (`formularioMerca`, rama `feature/apex-rest-renta-fija-portafolio`) | `mc_PortafolioRentaFijaRest` delega en `PortafolioRentaFijaController.getDetalleRentaFija`, con prueba Apex, permission set y manifiesto. Desplegada en UAT por el equipo de Salesforce. |
 | Ruta NestJS | `GET /api/v1/accounts/:accountId/portfolio/fixed-income`. Autoriza la cuenta antes de llamar a Salesforce. |
 | Respuesta | `cutDate`, `investments[]` (`issuer`, `purchaseDate`, `maturityDate`, `type`, `yieldPercent`, `nominalValue`, `memoUrl`), `totalNominalValue` y `weightedYieldPercent`. Los nulos de origen se conservan. |
 | Orden | El de Salesforce (fecha de compra descendente). El reordenamiento de la tabla es del cliente. |
@@ -24,10 +24,16 @@ La validación de `cutDate` lanzaba `RangeError` con fechas imposibles como `202
 
 ## Limitaciones
 
-- La clase REST **no está en UAT**: el GET real no se ha probado. Los valores esperados son los del caso sintético.
+- Probado por HTTP desde NestJS contra UAT (200, 17 posiciones). Falta la comparación columna a columna con la pestaña del LWC.
 - Las pruebas Apex no fijan `memoUrl` porque `Emisor__c.URL_Memo_Financieto__c` no está en el proyecto SFDX local.
 - Misma advertencia de Resumen: el controlador de la comunidad lee en `without sharing` y la identidad temporal es administradora, así que la autorización por cuenta depende de NestJS.
 
+## Prueba en UAT
+
+Cuenta con corte real, a través de NestJS: 200, fecha de corte, lista de posiciones con enlaces de memo https, nominal total y rendimiento ponderado. Comprobación cruzada con Resumen: el nominal total del detalle excede al importe de renta fija de Resumen exactamente en las dos posiciones vencidas, y el rendimiento ponderado del detalle difiere del de Resumen por incluirlas. Es lo que predice el inventario. No se guardan cifras ni emisores porque la cuenta parece real.
+
+**Incidente.** El primer intento falló con `invalid_app_access`: el despliegue de la política de la External Client App reinició la preautorización de usuarios. Se repitió en Setup y el manifiesto de clases dejó de incluir la app.
+
 ## Siguiente paso
 
-Autorizar `sf project deploy start --dry-run` con las pruebas de Renta Fija y Resumen. Luego desplegar, asignar el permission set, consultar la cuenta de prueba y comparar con la pestaña del LWC: columnas, orden, totales y rendimiento. Después, Renta Variable.
+Comparar con la pestaña del LWC para la misma cuenta y corte: columnas, orden, totales y rendimiento. Después, Renta Variable.
