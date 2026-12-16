@@ -1912,6 +1912,223 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/requests/options": {
+      "get": {
+        "operationId": "requestOptions",
+        "summary": "Tipos del LWC e inversiones de los últimos seis meses",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tipos del LWC e inversiones de los últimos seis meses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cuenta inexistente o no visible en Salesforce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o creación no confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/requests": {
+      "post": {
+        "operationId": "createRequest",
+        "summary": "Crear una solicitud idempotente con identidad de la sesión",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "UUID v4; conservar la misma clave y cuerpo al repetir."
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Crear una solicitud idempotente con identidad de la sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "pattern": "^500[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cuenta inexistente o no visible en Salesforce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o creación no confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_CONFLICT si cambia el cuerpo; SUBMISSION_PENDING si sigue sin confirmación. No cambiar de clave para reintentar una escritura ambigua.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewServiceRequest"
+              }
+            }
+          }
+        },
+        "description": "El backend deriva userId de la sesión. Tipos certificado, dividendos y otras solicitudes requieren orderIds vacío. ContactId queda vacío en Salesforce. Una respuesta ambigua solo se concilia mediante lectura; no se repite el POST remoto."
+      }
     }
   },
   "components": {
@@ -2809,6 +3026,132 @@
           "brokerCommissionPercent",
           "brokerCommission"
         ]
+      },
+      "NewServiceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestType",
+          "detail",
+          "orderIds"
+        ],
+        "properties": {
+          "requestType": {
+            "type": "string",
+            "enum": [
+              "Solicitar documentos de una inversión",
+              "Solicitar certificado de inversiones",
+              "Solicitar comprobantes de pago",
+              "Solicitar comprobantes de retención",
+              "Consulta de dividendos recibidos",
+              "Otras solicitudes"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "orderIds": {
+            "type": "array",
+            "maxItems": 200,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?$"
+            }
+          }
+        }
+      },
+      "RequestOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId",
+          "requestTypes",
+          "recentInvestments",
+          "sourceLimitReached"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "requestTypes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "showInvestments"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "enum": [
+                    "Solicitar documentos de una inversión",
+                    "Solicitar certificado de inversiones",
+                    "Solicitar comprobantes de pago",
+                    "Solicitar comprobantes de retención",
+                    "Consulta de dividendos recibidos",
+                    "Otras solicitudes"
+                  ]
+                },
+                "showInvestments": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "recentInvestments": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "orderId",
+                "code",
+                "issuer",
+                "securityType",
+                "amount",
+                "registeredDate"
+              ],
+              "properties": {
+                "orderId": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "issuer": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "securityType": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "amount": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Money"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "registeredDate": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "sourceLimitReached": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

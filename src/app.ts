@@ -41,6 +41,10 @@ import { TransactionsController } from './transactions/controller';
 import { TransactionSource } from './transactions/transactions';
 import { SalesforceTransactions } from './transactions/real';
 import { MockTransactions } from './transactions/mock';
+import { RequestsController } from './requests/controller';
+import { RequestSource } from './requests/service-requests';
+import { SalesforceRequests } from './requests/real';
+import { MockRequests } from './requests/mock';
 import { Submissions } from './requests/submissions';
 
 @Controller('health')
@@ -71,6 +75,7 @@ class ApiContract {
 
 @Module({
   controllers: [
+    RequestsController,
     TransactionsController,
     StatementsController,
     AccountsController,
@@ -111,6 +116,12 @@ class ApiContract {
       inject: [Config, SalesforceTransport],
       useFactory: (c: Config, t: SalesforceTransport) =>
         c.salesforce === 'mock' ? new MockTransactions() : new SalesforceTransactions(t),
+    },
+    {
+      provide: RequestSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockRequests() : new SalesforceRequests(t),
     },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
