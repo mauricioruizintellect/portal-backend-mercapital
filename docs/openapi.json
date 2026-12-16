@@ -1499,6 +1499,193 @@
           }
         }
       }
+    },
+    "/accounts/{accountId}/statements": {
+      "get": {
+        "operationId": "statements",
+        "summary": "Listar PDF de los últimos tres cortes autorizados",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posiciones de renta fija en el orden de Salesforce (fecha de compra descendente), nominal total y rendimiento ponderado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Statements"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin corte disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/statements/{documentId}/pdf": {
+      "get": {
+        "operationId": "statementPdf",
+        "summary": "Descargar PDF autorizado, máximo 8 MiB",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,80}$"
+            },
+            "example": "DEMO-A"
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^069[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF privado transmitido por streaming",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "attachment con nombre generado seguro"
+              }
+            }
+          },
+          "400": {
+            "description": "Consulta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "STATEMENT_NOT_FOUND. Documento fuera del alcance de la cuenta o corte"
+          },
+          "503": {
+            "description": "Salesforce indisponible o respuesta inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2121,6 +2308,67 @@
           "nextMonth",
           "totalCapitalNextMonth",
           "totalInterestNextMonth"
+        ]
+      },
+      "StatementFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "pattern": "^069[A-Za-z0-9]{15}$"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "title"
+        ]
+      },
+      "StatementCut": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cutId": {
+            "type": "string"
+          },
+          "cutDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementFile"
+            }
+          }
+        },
+        "required": [
+          "cutId",
+          "cutDate",
+          "files"
+        ]
+      },
+      "Statements": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "cuts": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/StatementCut"
+            }
+          }
+        },
+        "required": [
+          "accountId",
+          "cuts"
         ]
       }
     }

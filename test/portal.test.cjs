@@ -435,3 +435,22 @@ test('vencimientos: autorización por cuenta y tres períodos para las tablas y 
   assert.equal(result.currentAndPrevious.length, 2);
   assert.equal(result.nextMonth.length, 1);
 });
+
+test('estados: listado y PDF requieren sesión y vínculo de cuenta',async()=>{
+ const tokens=await session(await setup()),headers=bearer(tokens.accessToken);
+ const baseUrl=account=>base+'/accounts/'+account+'/statements';
+ assert.equal((await fetch(baseUrl('DEMO-A'))).status,401);
+ assert.equal((await fetch(baseUrl('DEMO-B'),{headers})).status,403);
+ const list=await fetch(baseUrl('DEMO-A'),{headers});
+ assert.equal(list.status,200);assert.equal(list.headers.get('cache-control'),'no-store');
+ const data=await list.json();
+ const id=data.cuts[0].files[0].documentId;
+ const pdf=await fetch(baseUrl('DEMO-A')+'/'+id+'/pdf',{headers});
+ assert.equal(pdf.status,200);
+ assert.equal(pdf.headers.get('content-type'),'application/pdf');
+ assert.ok(pdf.headers.get('content-disposition').startsWith('attachment;'));
+ assert.ok((await pdf.text()).startsWith('%PDF-'));
+ assert.equal((await fetch(baseUrl('DEMO-B')+'/'+id+'/pdf',{headers})).status,403);
+ assert.equal((await fetch(baseUrl('DEMO-A')+'/069000000000002AAA/pdf',{headers})).status,404);
+ assert.equal((await fetch(baseUrl('DEMO-A')+'/invalid/pdf',{headers})).status,400);
+});

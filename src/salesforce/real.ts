@@ -20,7 +20,7 @@ const summaryPath = '/mercapital/v1/portafolio/resumen';
 
 // Salesforce responde siempre con el Id de 18 caracteres. Se calcula el sufijo de control
 // (sensible a mayúsculas) para comparar con el Id de 15 que pudiera estar vinculado.
-function id18(id: string): string {
+export function id18(id: string): string {
   if (id.length === 18) return id;
   let suffix = '';
   for (let i = 0; i < 15; i += 5) {
@@ -100,7 +100,7 @@ function calendarInteger(value: unknown, min: number, max: number): number {
   if (!Number.isInteger(number) || number < min || number > max) throw unavailable();
   return number;
 }
-function cutDate(value: unknown): string {
+export function cutDate(value: unknown): string {
   const result = text(value);
   const parsed = new Date(result + 'T00:00:00Z');
   // toISOString lanza RangeError con meses o días imposibles: se comprueba antes.

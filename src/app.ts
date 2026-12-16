@@ -33,6 +33,10 @@ import { PortfolioSource } from './portfolio/portfolio';
 import { MockPortfolio } from './salesforce/mock';
 import { SalesforcePortfolio } from './salesforce/real';
 import { SalesforceTransport } from './salesforce/transport';
+import { StatementsController } from './documents/controller';
+import { StatementSource } from './documents/statements';
+import { MockStatements } from './documents/mock';
+import { SalesforceStatements } from './documents/real';
 import { Submissions } from './requests/submissions';
 
 @Controller('health')
@@ -62,7 +66,14 @@ class ApiContract {
 }
 
 @Module({
-  controllers: [AccountsController, ApiContract, Health, AuthController, PortfolioController],
+  controllers: [
+    StatementsController,
+    AccountsController,
+    ApiContract,
+    Health,
+    AuthController,
+    PortfolioController,
+  ],
   providers: [
     Config,
     Database,
@@ -84,6 +95,12 @@ class ApiContract {
       useFactory: (c: Config, t: SalesforceTransport) =>
         c.salesforce === 'mock' ? new MockPortfolio() : new SalesforcePortfolio(t),
     },
+    {
+      provide: StatementSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockStatements() : new SalesforceStatements(t),
+    },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
 })
@@ -100,6 +117,8 @@ const codes: Record<number, string> = {
   503: 'UNAVAILABLE',
 };
 const domainCodes = new Set([
+  'STATEMENT_NOT_FOUND',
+  'DOCUMENT_UNAVAILABLE',
   'ORIGIN_DENIED',
   'JSON_REQUIRED',
   'ACCOUNT_FORBIDDEN',
