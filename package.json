@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "admin": "node --env-file-if-exists=.env dist/admin.js",
     "migrate": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up",
-    "test": "npm run build && node --env-file-if-exists=.env --test test/*.test.cjs"
+    "test": "npm run build && node --env-file-if-exists=.env --test test/*.test.cjs",
+    "advisor": "node --env-file-if-exists=.env dist/advisors/admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

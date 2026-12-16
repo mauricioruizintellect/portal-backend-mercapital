@@ -20,8 +20,8 @@ Las clases REST nuevas delegan en los métodos existentes que llaman los LWC. Su
 | --- | --- | --- |
 | Estados de Cuenta | Reproducir listado y descarga de los estados autorizados. | Vista de lista y detalle, acciones visibles, origen de los PDFs y permisos. |
 | Mis Compras-Ventas | Reproducir la consulta del historial con sus columnas, filtros y orden visibles. | Ejemplos sintéticos de compra y venta y trazabilidad de los campos. |
-| Servicio Al Cliente | Reproducir la vista de solicitudes propias y el flujo de creación previsto por el proyecto. | Campos, estados, validaciones y mensajes del formulario. La revisión actual del sandbox es de lectura. Probar la creación en UAT requiere autorización explícita. |
-| Mi Asesor | Reproducir la ficha del asesor y los canales de contacto que aparecen al cliente. | Componentes y campos visibles, incluido el estado sin asesor o foto. |
+| Servicio Al Cliente | Reproducir el formulario del LWC y el envío de solicitudes, sin historial ni detalle de casos propios. | Tipos e inversiones conciliados en UAT. Creación real y notificaciones pendientes de autorización explícita. |
+| Mi Asesor | Reproducir la tarjeta del LWC con ficha y foto locales; el correo del Owner identifica al asesor. | [Implementación](../docs/desarrollos/2026-12-16-mi-asesor-local.md). REST y ambos GET del backend verificados contra UAT con datos locales temporales. Pendientes carga definitiva y cotejo visual. |
 
 ## Criterios de aceptación
 
