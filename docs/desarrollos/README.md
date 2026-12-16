@@ -16,4 +16,4 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 
 [Vencimientos vía Apex REST](2026-12-15-vencimientos-portafolio-apex-rest.md) implementado en `feature/portafolio-vencimientos`, con pruebas Apex y datos visibles de escritorio cotejados en UAT.
 
-[Estados de Cuenta](2026-12-16-estados-de-cuenta.md) preparado con listado por cortes y descarga privada, pendiente de UAT.
+[Estados de Cuenta](2026-12-16-estados-de-cuenta.md) verificado en UAT con listado por cortes y descarga de dos PDF autorizados.

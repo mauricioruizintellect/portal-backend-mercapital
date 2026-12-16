@@ -85,7 +85,11 @@ export class SalesforceTransport {
       // El tipo PDF se verificó en los metadatos autorizados. Salesforce puede servir el Blob como octet-stream.
       const headers = new Headers(response.headers);
       const type = headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-      if (type !== 'application/pdf' && type !== 'application/octet-stream') {
+      if (
+        type !== 'application/pdf' &&
+        type !== 'application/octet-stream' &&
+        type !== 'application/octetstream'
+      ) {
         await response.body?.cancel();
         throw unavailable();
       }

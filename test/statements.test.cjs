@@ -62,7 +62,7 @@ test('descarga: autorización por cuenta y documento precede al Blob fijo', asyn
   const { source, calls } = setup(t, (url) =>
     url.pathname.endsWith('/VersionData')
       ? new Response('%PDF-1.4 fixture', {
-          headers: { 'content-type': 'application/octet-stream' },
+          headers: { 'content-type': 'application/octetstream' },
         })
       : json({
           accountId: account,

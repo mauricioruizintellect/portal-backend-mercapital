@@ -14,10 +14,12 @@ La rama `feature/estados-de-cuenta` incorpora listado y descarga privada de PDF.
 
 Compilación, tipos y **47 de 47 pruebas locales** aprobadas contra PostgreSQL, con Salesforce simulado. Se cubren listado vacío y acotado, cuenta ajena, documento ajeno, versión inválida, PDF demasiado grande, cuerpo vacío, longitud truncada y cancelación antes del consumo. Los tests Apex preparados crean cuentas, cortes y un PDF sintético para verificar el vínculo, el límite de tres cortes y el rechazo de un documento de otra cuenta.
 
-## Verificación en UAT y pendiente de descarga
+## Verificación en UAT
 
 El propietario desplegó el wrapper. Pasaron las dos pruebas Apex. El GET real con credenciales de integración devolvió 200 y no-store, con tres cortes sin archivos PDF elegibles para la cuenta autorizada. El adaptador de NestJS validó ese listado. También se verificaron 401 sin token, 400 con cuenta malformada y 404 para un Id sintético no vinculado.
 
-La descarga binaria real queda pendiente de un PDF sintético existente en una cuenta autorizada. El intento de buscar y descargar un PDF de otra cuenta fue rechazado por la revisión automática por su alcance sobre datos financieros sensibles. Los PDF sintéticos y las pruebas locales sí verifican transmisión, límite, truncamiento y cancelación. Conciliar además el listado con la captura de Estados de Cuenta. Los PRs se preparan como borradores mientras se completa la descarga real.
+Después de subir y renombrar los archivos con el prefijo que usa la comunidad, el listado devolvió tres cortes y dos PDF. Se descargaron ambos con la identidad de integración, verificando firma PDF, transmisión completa y tamaño dentro del límite. El contenido se procesó en memoria. La descarga inicial se bloqueó porque Salesforce sirve el Blob como `application/octetstream`. Se añadió esa variante al transporte y su prueba de regresión, conservando la validación previa de versión PDF autorizada.
+
+La descarga real de la cuenta autorizada quedó verificada. Quedan pendientes el cotejo visual del listado y la vista móvil. La búsqueda previa de un PDF en otra cuenta fue rechazada por la revisión automática y se continuó únicamente con los archivos aportados en la cuenta indicada.
 
 Durante el primer despliegue, Apex rechazó el nombre de la excepción InvalidParameter. Se corrigió a InvalidParameterException y el despliegue posterior y sus pruebas confirmaron la compilación.
