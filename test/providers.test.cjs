@@ -82,6 +82,7 @@ test('resumen Apex: cuenta ajena o respuesta malformada fallan cerrado', async (
   const bad = [
     { accountId: '001Su00000ZzZzZAAA' },
     { fechaCorte: '2026-02-31' },
+    { fechaCorte: '2026-13-40' },
     { fechaCorte: '15/06/2026' },
     { montoTotal: 'abc' },
     { capitalInvertido: null },
@@ -106,6 +107,109 @@ test('resumen Apex: Id inválido no llama a Salesforce', async (t) => {
 test('un Id de 15 caracteres se compara con el de 18 que devuelve Salesforce', async (t) => {
   salesforce(t, () => asJson({ ...apex, accountId: account15 + 'AAA' }));
   await assert.rejects(api().summary(account15), /SALESFORCE_UNAVAILABLE/);
+});
+const bond = (patch = {}) => ({
+  emisor: 'Emisor Alfa',
+  fechaCompra: '2026-03-10',
+  fechaVencimiento: '2027-06-10',
+  tipo: 'BON',
+  rendimiento: '8.00',
+  valorNominal: '60.00',
+  memoUrl: null,
+  ...patch,
+});
+const fixedIncome = {
+  accountId: account18,
+  fechaCorte: '2026-06-15',
+  inversiones: [bond(), bond({ fechaCompra: '2026-02-10', valorNominal: '50.00' })],
+  totalValorNominal: '110.00',
+  rendimientoPonderado: '9.0344827586206896551724137931034',
+};
+
+test('renta fija: llama a su ruta, conserva el orden y los decimales largos como texto', async (t) => {
+  const calls = salesforce(t, () => asJson(fixedIncome));
+  const result = await api().fixedIncome(account15);
+  assert.equal(calls[0].url.pathname, '/services/apexrest/mercapital/v1/portafolio/renta-fija');
+  assert.deepEqual([...calls[0].url.searchParams.keys()], ['accountId']);
+  assert.equal(result.cutDate, '2026-06-15');
+  assert.deepEqual(result.totalNominalValue, { amount: '110.00', currency: 'USD' });
+  assert.equal(result.weightedYieldPercent, '9.0344827586206896551724137931034');
+  assert.deepEqual(
+    result.investments.map((i) => i.purchaseDate),
+    ['2026-03-10', '2026-02-10'],
+  );
+  assert.deepEqual(result.investments[0].nominalValue, { amount: '60.00', currency: 'USD' });
+  assert.equal(result.investments[0].yieldPercent, '8.00');
+});
+test('renta fija: nulos de origen se conservan, lista vacía es válida', async (t) => {
+  salesforce(t, () =>
+    asJson({
+      ...fixedIncome,
+      inversiones: [
+        bond({
+          emisor: null,
+          fechaCompra: null,
+          tipo: null,
+          rendimiento: null,
+          valorNominal: null,
+        }),
+      ],
+      rendimientoPonderado: null,
+    }),
+  );
+  const [row] = (await api().fixedIncome(account18)).investments;
+  assert.deepEqual(row, {
+    issuer: null,
+    purchaseDate: null,
+    maturityDate: '2027-06-10',
+    type: null,
+    yieldPercent: null,
+    nominalValue: null,
+    memoUrl: null,
+  });
+  salesforce(t, () => asJson({ ...fixedIncome, inversiones: [], totalValorNominal: '0.00' }));
+  const empty = await api().fixedIncome(account18);
+  assert.deepEqual(empty.investments, []);
+  assert.deepEqual(empty.totalNominalValue, { amount: '0.00', currency: 'USD' });
+});
+test('renta fija: solo se publican enlaces https de memo financiero', async (t) => {
+  const links = {
+    'https://example.test/memo.pdf': 'https://example.test/memo.pdf',
+    'http://example.test/memo.pdf': null,
+    'javascript:alert(1)': null,
+    'no es una url': null,
+    '': null,
+  };
+  for (const [input, expected] of Object.entries(links)) {
+    salesforce(t, () => asJson({ ...fixedIncome, inversiones: [bond({ memoUrl: input })] }));
+    assert.equal((await api().fixedIncome(account18)).investments[0].memoUrl, expected, input);
+    t.mock.restoreAll();
+  }
+});
+test('renta fija: cuenta ajena, 404 de negocio y respuesta malformada', async (t) => {
+  salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
+  await assert.rejects(api().fixedIncome(account18), /PORTFOLIO_NO_DATA/);
+  t.mock.restoreAll();
+  const bad = [
+    { accountId: '001Su00000ZzZzZAAA' },
+    { fechaCorte: null },
+    { inversiones: null },
+    { inversiones: ['x'] },
+    { inversiones: [bond({ valorNominal: 'abc' })] },
+    { inversiones: [bond({ fechaCompra: '2026-13-40' })] },
+    { inversiones: [bond({ rendimiento: undefined })] },
+    { totalValorNominal: null },
+    { rendimientoPonderado: 'NaN' },
+  ];
+  for (const patch of bad) {
+    salesforce(t, () => asJson({ ...fixedIncome, ...patch }));
+    await assert.rejects(
+      api().fixedIncome(account18),
+      /SALESFORCE_UNAVAILABLE/,
+      JSON.stringify(patch),
+    );
+    t.mock.restoreAll();
+  }
 });
 test('fallo OAuth queda en 503 sin repetir POST', async (t) => {
   const call = t.mock.method(global, 'fetch', async () => new Response(null, { status: 503 }));

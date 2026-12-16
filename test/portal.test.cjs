@@ -171,6 +171,17 @@ test('portafolio acotado, aislamiento entre cuentas y errores del proveedor', as
   assert.equal(summary.weightedYieldPercent, '6.80');
   assert.equal(summary.bySector.length, 1);
   assert.equal((await get(a.accessToken, 'DEMO-A/extra')).status, 404);
+  const fixed = await (
+    await fetch(base + '/accounts/DEMO-A/portfolio/fixed-income', {
+      headers: bearer(a.accessToken),
+    })
+  ).json();
+  assert.equal(fixed.investments.length, 3);
+  assert.deepEqual(fixed.totalNominalValue, { amount: '150.00', currency: 'USD' });
+  const foreign = await fetch(base + '/accounts/DEMO-B/portfolio/fixed-income', {
+    headers: bearer(a.accessToken),
+  });
+  assert.equal((await foreign.json()).code, 'ACCOUNT_FORBIDDEN');
   const source = app.get(PortfolioSource);
   const read = source.summary;
   source.summary = async () => {

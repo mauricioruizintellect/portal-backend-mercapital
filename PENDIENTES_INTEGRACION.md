@@ -15,7 +15,9 @@ Registrar aquí decisiones y referencias a la bóveda de secretos. Entregar cred
 | Identidad técnica dedicada | El usuario temporal es administrador y lee todas las cuentas. Antes de producción: usuario de integración, preautorizado en la app, con `mc_PortafolioResumenApi`, cuentas compartidas y tokens anteriores revocados. Hasta entonces la autorización por cuenta depende solo de NestJS. |
 | Resumen aceptado en UAT | Conciliado con la pantalla del LWC (fecha, métricas y series) el 15/12/2026. Falta repetirlo con el perfil de cliente real en móvil y con los casos vacíos (corte sin posiciones y cuenta sin corte). |
 | Moneda | Salesforce no envía moneda. NestJS fija `USD` (`portfolioCurrency`). Pendiente que negocio confirme que toda la cartera está en USD. |
-| Commit de `formularioMerca` | Los cambios publicados en UAT (sin moneda ni permiso personalizado) están sin commit en la rama `feature/apex-rest-resumen-portafolio`. |
+| Renta Fija: publicar la clase REST | `mc_PortafolioRentaFijaRest` y su prueba están en `formularioMerca` (rama `feature/apex-rest-renta-fija-portafolio`, commit `f2ed61b`), sin compilar ni validar en la organización. Requiere autorización para una validación `--dry-run` y luego para desplegar y asignar `mc_PortafolioResumenApi`, que ya incluye la clase. Después, conciliar con la pestaña del LWC para la misma cuenta y corte. |
+| Renta Fija: enlace de memo financiero | `memoUrl` sale de `Emisor__r.URL_Memo_Financieto__c`, un campo que no está en el proyecto SFDX local. NestJS solo publica URL https. Confirmar el campo y su origen. |
+| Liquidez | Wrapper preparado en `formularioMerca` (rama `feature/apex-rest-liquidez-portafolio`, commit `556b555`), sin permission set ni manifiesto y sin lado NestJS. |
 | Fecha de corte | `cutDate` llega como `YYYY-MM-DD` sin zona. La versión anterior entregaba instantes UTC. |
 | Cuota y latencia | Cada consulta emite un token y ejecuta Apex (resumen y liquidez). Medir latencia con datos reales, valorar caché de token y límites de la organización. |
 

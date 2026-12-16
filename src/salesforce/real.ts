@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  FixedIncomeDetail,
+  FixedIncomeInvestment,
   idPattern,
   Money,
   PortfolioSource,
@@ -36,6 +38,37 @@ function amount(value: unknown): string {
 function usd(value: unknown): Money {
   return { amount: amount(value), currency: portfolioCurrency };
 }
+function optionalText(value: unknown): string | null {
+  return value === null ? null : text(value);
+}
+function optionalAmount(value: unknown): string | null {
+  return value === null ? null : amount(value);
+}
+function optionalDate(value: unknown): string | null {
+  return value === null ? null : cutDate(value);
+}
+// El enlace lo escribe un humano en Salesforce: solo se publica si es https.
+function memoLink(value: unknown): string | null {
+  if (value === null || value === '') return null;
+  try {
+    const url = new URL(text(value));
+    return url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+function investment(item: Row): FixedIncomeInvestment {
+  if (!item || typeof item !== 'object') throw unavailable();
+  return {
+    issuer: optionalText(item.emisor),
+    purchaseDate: optionalDate(item.fechaCompra),
+    maturityDate: optionalDate(item.fechaVencimiento),
+    type: optionalText(item.tipo),
+    yieldPercent: optionalAmount(item.rendimiento),
+    nominalValue: item.valorNominal === null ? null : usd(item.valorNominal),
+    memoUrl: memoLink(item.memoUrl),
+  };
+}
 function series(value: unknown): Segment[] {
   if (!Array.isArray(value)) throw unavailable();
   return value.map((item: Row) => {
@@ -46,7 +79,12 @@ function series(value: unknown): Segment[] {
 function cutDate(value: unknown): string {
   const result = text(value);
   const parsed = new Date(result + 'T00:00:00Z');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || parsed.toISOString().slice(0, 10) !== result)
+  // toISOString lanza RangeError con meses o días imposibles: se comprueba antes.
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(result) ||
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== result
+  )
     throw unavailable();
   return result;
 }
@@ -56,24 +94,41 @@ export class SalesforcePortfolio extends PortfolioSource {
   constructor(private readonly api: SalesforceTransport) {
     super();
   }
-  async summary(account: string): Promise<PortfolioSummary> {
+  // Un token y una lectura por consulta. Valida que Salesforce respondió por la cuenta pedida.
+  private async read(account: string, path: string): Promise<Row> {
     if (!idPattern.test(account)) throw unavailable();
     const bearer = await this.api.authorize();
-    const body = await this.api.apexGet(bearer, summaryPath, { accountId: account });
-    // Defensa contra datos cruzados: nunca devolver el resumen de otra cuenta.
+    const body = await this.api.apexGet(bearer, path, { accountId: account });
+    // Defensa contra datos cruzados: nunca devolver datos de otra cuenta.
     if (body.accountId !== id18(account)) throw unavailable();
+    return body;
+  }
+
+  async summary(account: string): Promise<PortfolioSummary> {
+    const body = await this.read(account, '/mercapital/v1/portafolio/resumen');
     return {
       accountId: account,
       cutDate: cutDate(body.fechaCorte),
       capitalInvested: usd(body.capitalInvertido),
       availableLiquidity: usd(body.liquidezDisponible),
       totalAmount: usd(body.montoTotal),
-      weightedYieldPercent:
-        body.rendimientoPonderado === null ? null : amount(body.rendimientoPonderado),
+      weightedYieldPercent: optionalAmount(body.rendimientoPonderado),
       byType: series(body.porTipo),
       byTerm: series(body.porPlazo),
       byIssuer: series(body.porEmisor),
       bySector: series(body.porSector),
+    };
+  }
+
+  async fixedIncome(account: string): Promise<FixedIncomeDetail> {
+    const body = await this.read(account, '/mercapital/v1/portafolio/renta-fija');
+    if (!Array.isArray(body.inversiones)) throw unavailable();
+    return {
+      accountId: account,
+      cutDate: cutDate(body.fechaCorte),
+      investments: body.inversiones.map(investment),
+      totalNominalValue: usd(body.totalValorNominal),
+      weightedYieldPercent: optionalAmount(body.rendimientoPonderado),
     };
   }
 }

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  FixedIncomeDetail,
   noPortfolio,
   PortfolioSource,
   PortfolioSummary,
@@ -29,6 +30,30 @@ export class MockPortfolio extends PortfolioSource {
       ],
       byIssuer: [segment('Emisor Delta (ED)', '200.00'), segment('Emisor Alfa (EA)', '100.00')],
       bySector: [segment('Financiero', '100.00')],
+    };
+  }
+  // Tres bonos sintéticos, uno vencido: el detalle de renta fija sí lo cuenta.
+  async fixedIncome(account: string): Promise<FixedIncomeDetail> {
+    if (account !== 'DEMO-A') throw noPortfolio();
+    const bond = (purchaseDate: string, yieldPercent: string, nominal: string) => ({
+      issuer: 'Emisor Alfa (EA)',
+      purchaseDate,
+      maturityDate: '2027-06-10',
+      type: 'BON',
+      yieldPercent,
+      nominalValue: usd(nominal),
+      memoUrl: null,
+    });
+    return {
+      accountId: account,
+      cutDate: '2026-06-15',
+      investments: [
+        bond('2026-03-10', '8.00', '60.00'),
+        bond('2026-02-10', '14.00', '50.00'),
+        bond('2026-01-10', '4.00', '40.00'),
+      ],
+      totalNominalValue: usd('150.00'),
+      weightedYieldPercent: '9.0344827586206896551724137931034',
     };
   }
 }

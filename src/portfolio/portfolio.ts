@@ -30,7 +30,25 @@ export interface PortfolioSummary {
   byIssuer: Segment[];
   bySector: Segment[];
 }
+export interface FixedIncomeInvestment {
+  issuer: string | null;
+  purchaseDate: string | null;
+  maturityDate: string | null;
+  type: string | null;
+  yieldPercent: string | null;
+  nominalValue: Money | null;
+  // Solo https. Salesforce entrega la URL del emisor sin validar.
+  memoUrl: string | null;
+}
+export interface FixedIncomeDetail {
+  accountId: string;
+  cutDate: string;
+  investments: FixedIncomeInvestment[];
+  totalNominalValue: Money;
+  weightedYieldPercent: string | null;
+}
 export abstract class PortfolioSource {
   abstract summary(account: string): Promise<PortfolioSummary>;
+  abstract fixedIncome(account: string): Promise<FixedIncomeDetail>;
 }
 export const noPortfolio = () => new NotFoundException('PORTFOLIO_NO_DATA');
