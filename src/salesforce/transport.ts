@@ -1,6 +1,7 @@
 import { HttpException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Config } from '../config';
+import { missingOrder } from '../transactions/transactions';
 import { missingStatement } from '../documents/statements';
 import { noPortfolio } from '../portfolio/portfolio';
 
@@ -64,6 +65,29 @@ export class SalesforceTransport {
     }
   }
 
+  async apexPost(bearer: string, path: string, body: unknown): Promise<Row> {
+    try {
+      const response = await fetch(new URL('/services/apexrest' + path, this.settings.origin), {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          Authorization: 'Bearer ' + bearer,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw unavailable();
+      }
+      return await json(response);
+    } catch {
+      throw unavailable();
+    }
+  }
+
   async pdf(bearer: string, version: string): Promise<Response> {
     if (!/^068[A-Za-z0-9]{15}$/.test(version)) throw unavailable();
     try {
@@ -108,13 +132,17 @@ export class SalesforceTransport {
       try {
         const response = await fetch(url, {
           redirect: 'error',
-          headers: { Authorization: 'Bearer ' + bearer, Accept: 'application/json' },
+          headers: {
+            Authorization: 'Bearer ' + bearer,
+            Accept: 'application/json',
+          },
           // Apex calcula el resumen y consulta liquidez: necesita más margen que el token.
           signal: AbortSignal.timeout(8000),
         });
         if (response.ok) return await json(response);
         if (response.status === 404) {
           const data = await json(response).catch(() => null);
+          if (data?.code === 'ORDER_NOT_FOUND') throw missingOrder();
           if (data?.code === 'STATEMENT_NOT_FOUND') throw missingStatement();
           throw data?.code === 'PORTFOLIO_NO_DATA' ? noPortfolio() : unavailable();
         }

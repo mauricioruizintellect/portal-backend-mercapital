@@ -124,3 +124,13 @@ Para descargar, solicitar `GET /accounts/{accountId}/statements/{documentId}/pdf
 Los tres cortes y su fecha reproducen el alcance observado en el controlador de la comunidad. El aviso para solicitar estados anteriores debe llevar al módulo Servicio al Cliente del portal. El límite de descarga es 8 MiB y el timeout remoto es quince segundos. Ante un fallo a mitad de transmisión, la descarga se interrumpe. El cliente debe mostrar error y permitir un reintento manual autenticado.
 
 En React, descargar mediante fetch con `credentials: 'include'` o Authorization según el cliente. Verificar el estado HTTP antes de crear un Blob temporal y liberar su Object URL al terminar. En Kotlin, escribir el cuerpo por streaming a un archivo privado. La URL pertenece a la API autenticada del portal.
+
+## Mis Compras-Ventas
+
+Consultar `GET /accounts/{accountId}/transactions`. El listado recibe `type=Compra|Venta`, `from` y `to` como fechas inclusivas, `page` desde 1 y `pageSize` de 1 a 50 (25 por defecto). La ventana del controlador Salesforce es de 24 meses y su límite es 500 órdenes. `sourceLimitReached` indica que se alcanzaron esas 500 filas y puede existir más historial. Los filtros y la paginación se aplican sobre ese conjunto limitado. El orden de origen es fecha descendente, con empates sin garantía entre peticiones.
+
+La respuesta incluye `orders`, `totalFilteredOrders`, `page`, `pageSize` y `sourceTotalNominalValue`. El total nominal se recibe de Salesforce y corresponde al conjunto de origen, antes de filtrar y paginar. Las filas contienen `orderId`, `code`, `orderDate`, `type`, `securityType`, `issuer` y `nominalValue`. Mostrar el número de orden como enlace que abre el modal.
+
+Consultar `GET /accounts/{accountId}/transactions/{orderId}` al abrirlo. Devuelve los datos generales (fecha, tipo, mercado, emisor), financieros (cantidad, precio, rendimiento, tasa y vencimiento) y de liquidación (valor efectivo, total, factura y comisiones). Los importes financieros incluyen USD, cantidades y precio son texto decimal como los presenta el LWC. Porcentajes se expresan en puntos porcentuales. Las fechas de orden y vencimiento son fechas de negocio. La fecha del detalle conserva el instante y zona transmitidos por Salesforce. El LWC solo muestra su parte de fecha.
+
+Conservar los nulos de origen, diferenciar 404 de una lista vacía y mostrar 503 como fallo de lectura. Las peticiones requieren la misma sesión y vínculo con la cuenta. Las rutas realizan lecturas. El total de operación y las comisiones son los resultados existentes en Salesforce.

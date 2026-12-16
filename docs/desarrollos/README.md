@@ -17,3 +17,7 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Vencimientos vía Apex REST](2026-12-15-vencimientos-portafolio-apex-rest.md) implementado en `feature/portafolio-vencimientos`, con pruebas Apex y datos visibles de escritorio cotejados en UAT.
 
 [Estados de Cuenta](2026-12-16-estados-de-cuenta.md) verificado en UAT con listado por cortes y descarga de dos PDF autorizados.
+
+[Mis Compras-Ventas](2026-12-16-mis-compras-ventas.md) con listado, detalle, filtros y paginación verificados en UAT. Cotejo visual del modal pendiente.
+
+[Servicio al Cliente](2026-12-16-servicio-al-cliente.md) preparado con identidad local, inversiones del LWC y creación idempotente. Desplegado por el propietario y formulario cotejado con UAT. Pendiente asignar el permission set al usuario técnico para la conciliación interna de envíos. El MVP replica formulario y envío, sin historial de casos.
