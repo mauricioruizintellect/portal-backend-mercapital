@@ -98,3 +98,11 @@ Consultar `GET /accounts/{accountId}/portfolio/equity` con la sesión actual. De
 Los precios e importes incluyen moneda USD. Las cantidades son cadenas decimales sin moneda. Los nulos de origen se conservan. El precio de mercado del resumen es el máximo calculado por Salesforce para el grupo. Cada total procede de su propio método Apex. El detalle conserva el orden de fecha de compra descendente, con empates sin garantía. La agrupación sigue el nombre y la URL del emisor. Publicar boletín cuando `memoUrl` contenga un enlace https.
 
 Un corte sin posiciones devuelve las dos listas vacías y los totales de origen. Una cuenta sin corte devuelve 404. Fechas distintas entre las dos lecturas o datos malformados se reportan como 503. Las dos llamadas Apex eligen independientemente su último corte. Los DTO solo permiten comparar fechas, por lo que un empate entre cortes con igual fecha requiere conciliación en UAT.
+
+## Liquidez
+
+Consultar `GET /accounts/{accountId}/portfolio/liquidity` con la sesión actual. La respuesta incluye `accountId`, `cutDate`, `movements`, `totalDebit`, `totalCredit` y `totalAvailableLiquidity`. Cada movimiento contiene `date`, `description`, `previousBalance`, `debit`, `credit` y `availableLiquidity`. Los importes usan cadenas decimales con moneda USD. Los campos opcionales de origen conservan sus nulos.
+
+La API conserva el orden de Salesforce, por fecha y creación ascendentes, y los resultados calculados por el controlador. El saldo de cada fila usa su propio saldo anterior. El cierre usa el saldo anterior del primer movimiento más todos los créditos menos todos los débitos. Si los saldos de origen son inconsistentes, el último saldo por fila puede diferir del cierre. Mostrar el cierre de `totalAvailableLiquidity` en el pie de la tabla.
+
+Un corte existente sin movimientos devuelve lista vacía y los totales cero calculados por Salesforce. Una cuenta sin corte devuelve 404. Una lectura fallida o inválida devuelve 503. Para conciliar con la tarjeta B de Resumen, comprobar que ambas respuestas corresponden al mismo corte. Las fechas iguales pueden identificar cortes distintos si existen duplicados en origen.

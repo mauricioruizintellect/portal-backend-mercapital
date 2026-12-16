@@ -49,3 +49,7 @@ Las etapas siguientes completan la paridad del MVP con Experience Cloud. Resumen
 ## Renta Variable verificada en UAT
 
 Backend y wrapper de ambas secciones implementados. El propietario desplegó Apex en UAT. Pasaron sus cuatro pruebas y la lectura con las credenciales de integración. Se cotejaron los valores visibles de ambas tablas con las capturas. Quedan pendientes los nombres de emisor, los destinos concretos de los enlaces y la vista móvil. [Ficha de entrega](docs/desarrollos/2026-12-15-renta-variable-portafolio-apex-rest.md)
+
+## Liquidez verificada en UAT
+
+Backend, pruebas y OpenAPI preparados. El wrapper existente se incorporó a `feature/apex-rest-liquidez-integracion` de Salesforce, con acceso en permission set y manifiesto. Desplegada por el propietario. Cinco pruebas Apex aprobadas y GET real verificado con credenciales de integración. El cierre coincide con Resumen para la misma cuenta y corte. Fecha e importes de la fila y los totales conciliados con la captura de escritorio. Pendientes descripción literal, casos vacíos en pantalla y vista móvil. [Ficha de Liquidez](docs/desarrollos/2026-12-15-liquidez-portafolio-apex-rest.md)

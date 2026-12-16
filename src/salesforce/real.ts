@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   EquityDetail,
+  LiquidityDetail,
   FixedIncomeDetail,
   FixedIncomeInvestment,
   idPattern,
@@ -118,6 +119,29 @@ export class SalesforcePortfolio extends PortfolioSource {
       byTerm: series(body.porPlazo),
       byIssuer: series(body.porEmisor),
       bySector: series(body.porSector),
+    };
+  }
+
+  async liquidity(account: string): Promise<LiquidityDetail> {
+    const body = await this.read(account, '/mercapital/v1/portafolio/liquidez');
+    if (!Array.isArray(body.movimientos)) throw unavailable();
+    return {
+      accountId: account,
+      cutDate: cutDate(body.fechaCorte),
+      movements: body.movimientos.map((row: Row) => {
+        if (!row || typeof row !== 'object') throw unavailable();
+        return {
+          date: optionalDate(row.fecha),
+          description: optionalText(row.descripcion),
+          previousBalance: row.saldoAnterior === null ? null : usd(row.saldoAnterior),
+          debit: row.debito === null ? null : usd(row.debito),
+          credit: row.credito === null ? null : usd(row.credito),
+          availableLiquidity: usd(row.liquidezDisponible),
+        };
+      }),
+      totalDebit: usd(body.totalDebito),
+      totalCredit: usd(body.totalCredito),
+      totalAvailableLiquidity: usd(body.totalLiquidezDisponible),
     };
   }
 

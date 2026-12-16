@@ -11,3 +11,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 | 2026-12-15 | [Traspaso para continuar con Renta Variable](traspaso-renta-variable.md) | `feature/portafolio-renta-variable` |
 
 [Renta Variable vía Apex REST](2026-12-15-renta-variable-portafolio-apex-rest.md) preparada en `feature/portafolio-renta-variable`, con validación en UAT pendiente.
+
+[Liquidez vía Apex REST](2026-12-15-liquidez-portafolio-apex-rest.md) implementada en `feature/portafolio-liquidez`, con pruebas Apex y GET real verificados en UAT.
