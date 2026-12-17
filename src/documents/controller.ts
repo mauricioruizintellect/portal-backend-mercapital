@@ -2,9 +2,10 @@ import { Controller, Get, Param, Req, Res, StreamableFile } from '@nestjs/common
 import { Response } from 'express';
 import { Accounts } from '../authorization/accounts';
 import { AccountParams } from '../portfolio/portfolio';
-import { AuthRequest } from '../sessions/http';
+import { AuthRequest, Roles } from '../sessions/http';
 import { StatementParams, StatementSource } from './statements';
 
+@Roles('client')
 @Controller('accounts/:accountId/statements')
 export class StatementsController {
   constructor(

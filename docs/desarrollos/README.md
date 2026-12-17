@@ -25,3 +25,7 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Evaluación de Mi Asesor](../../salesforce-docs/inventario-mi-asesor.md): relación Account.Owner y campos verificados en lectura. La decisión posterior usa ficha y fotografía locales.
 
 [Mi Asesor con catálogo local](2026-12-16-mi-asesor-local.md): tabla advisors, CLI de carga y consulta protegida, con 63 pruebas backend aprobadas. Desplegado por el propietario y probado contra UAT con catálogo/foto temporales; carga definitiva y cotejo visual pendientes.
+
+[Análisis de activación administrativa](2026-12-16-analisis-activacion-usuarios.md): perfiles Admin/Cliente, selección múltiple administrativa e invitación por cuenta con email PN/PJ. Fase 1 limita cada usuario local a una sola cuenta; correos compartidos entre cuentas se bloquean para revisión. Incluye histórico de login para auditoría con consulta exclusiva de Admin. Gestión multiempresa y política de retención pendientes de definición. Diseño acordado; perfiles y cuenta única implementados en la parte 1, con lotes e histórico ampliado pendientes.
+
+[Activación parte 1: perfiles y cuenta única](2026-12-16-activacion-parte1-perfiles.md): Admin/Cliente, auth/me y bootstrap Admin por CLI, con 69 pruebas backend aprobadas. Migración compartida, histórico ampliado y lotes pendientes.

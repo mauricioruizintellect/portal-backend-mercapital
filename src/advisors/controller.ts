@@ -1,10 +1,11 @@
 import { Controller, Get, NotFoundException, Param, Req, StreamableFile } from '@nestjs/common';
 import { Accounts } from '../authorization/accounts';
 import { AccountParams } from '../portfolio/portfolio';
-import { AuthRequest } from '../sessions/http';
+import { AuthRequest, Roles } from '../sessions/http';
 import { AdvisorOwnerSource } from './advisor';
 import { Advisors } from './advisors';
 
+@Roles('client')
 @Controller('accounts/:accountId/advisor')
 export class AdvisorController {
   constructor(

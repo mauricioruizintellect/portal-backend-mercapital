@@ -23,7 +23,9 @@ export class Database implements OnModuleDestroy, OnModuleInit {
   }
 
   async onModuleInit() {
-    await this.pool.query('SELECT users.id FROM users, recovery_queue, advisors LIMIT 0');
+    await this.pool.query(
+      'SELECT users.id,users.role FROM users, recovery_queue, advisors LIMIT 0',
+    );
   }
   async onModuleDestroy() {
     await this.pool.end();

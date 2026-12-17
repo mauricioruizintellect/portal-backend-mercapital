@@ -56,3 +56,7 @@ En el ensayo, comprobar conteos y última migración, restablecer permisos míni
 ## Catálogo de asesores
 
 Aplicar la migración advisors antes de iniciar esta versión. Mantener el catálogo y cargar fotos mediante la CLI descrita en [Mi Asesor local](../docs/desarrollos/2026-12-16-mi-asesor-local.md), usando la identidad de operador. No otorgar escritura de advisors al rol de ejecución. Las imágenes PNG/JPEG tienen un máximo de 2 MiB y nunca se guardan en directorios públicos. El match requiere correo normalizado igual al Owner de la cuenta Salesforce.
+
+## Perfiles y cuenta única — parte 1
+
+Antes de iniciar esta versión, aplicar `1797379201000_profiles_single_account.sql` con el rol de migraciones. Revisar usuarios con varias filas en account_links, incluso inactivas: la migración no los resuelve automáticamente. Todos los existentes pasan a Cliente. La identidad de operador de sistema puede invitar al primer Admin mediante `invite-admin`, sin cuenta ni contraseña predeterminada; no usar usuarios reales en pruebas. La CLI requiere lectura de role y los permisos administrativos previos; el runtime requiere lectura de users.role. Los triggers de vínculos/perfiles necesitan acceso a users, account_links, sesiones y desafíos según sus operaciones y se ejecutan con los permisos del invocador. Conservar control de escritura de users.role en el rol de operación, no agregarlo a los privilegios de la aplicación. Consultar [ficha de implementación](../docs/desarrollos/2026-12-16-activacion-parte1-perfiles.md).

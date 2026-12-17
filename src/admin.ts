@@ -5,44 +5,46 @@ import { AppModule } from './app';
 import { Passwords } from './auth/passwords';
 import { Database, audit } from './database';
 import { accountPattern } from './portfolio/portfolio';
+import { linkAccount, unlinkAccount } from './authorization/links';
 
 async function main() {
-  const [action, address, account] = process.argv.slice(2);
+  const args = process.argv.slice(2),
+    [action, address, account] = args;
   const email = address?.trim().toLowerCase();
+  const needsAccount = ['invite', 'link', 'unlink'].includes(action ?? '');
   if (
     !email ||
     !isEmail(email) ||
     email.length > 254 ||
-    !['invite', 'deactivate', 'link', 'unlink'].includes(action ?? '') ||
-    (action !== 'deactivate' && (!account || !accountPattern.test(account)))
-  ) {
+    !['invite', 'invite-admin', 'deactivate', 'link', 'unlink'].includes(action ?? '') ||
+    args.length !== (needsAccount ? 3 : 2) ||
+    (needsAccount && (!account || !accountPattern.test(account)))
+  )
     throw new Error('argumentos');
-  }
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: false,
     abortOnError: false,
   });
   try {
     if (action === 'invite') await app.get(Passwords).invite(email, account!);
+    else if (action === 'invite-admin') await app.get(Passwords).inviteAdmin(email);
     else
       await app.get(Database).transaction(async (c) => {
-        const found = await c.query('SELECT id FROM users WHERE email=$1 FOR UPDATE', [email]);
-        if (!found.rowCount) throw new Error();
-        const user = found.rows[0].id;
+        const found = await c.query('SELECT id,role,active FROM users WHERE email=$1 FOR UPDATE', [
+          email,
+        ]);
+        const user = found.rows[0];
+        if (!user) throw new Error();
         if (action === 'deactivate')
-          await c.query('UPDATE users SET active=false WHERE id=$1', [user]);
-        else if (action === 'link')
-          await c.query(
-            `INSERT INTO account_links(user_id,account_id) VALUES ($1,$2)
-        ON CONFLICT(user_id,account_id) DO UPDATE SET active=true`,
-            [user, account],
-          );
-        else
-          await c.query(
-            'UPDATE account_links SET active=false WHERE user_id=$1 AND account_id=$2',
-            [user, account],
-          );
-        await audit(c, 'admin.' + action, user);
+          await c.query('UPDATE users SET active=false WHERE id=$1', [user.id]);
+        else {
+          if (user.role !== 'client') throw new Error('ROLE_CONFLICT');
+          if (action === 'link') {
+            if (!user.active) throw new Error();
+            await linkAccount(c, user.id, account!, true);
+          } else await unlinkAccount(c, user.id, account!);
+        }
+        await audit(c, 'admin.' + action, user.id);
       });
     console.log('Operación completada.');
   } finally {
@@ -50,6 +52,8 @@ async function main() {
   }
 }
 void main().catch(() => {
-  console.error('Operación administrativa fallida. Verifica argumentos y configuración.');
+  console.error(
+    'Operación administrativa fallida. Verifica argumentos, perfil, cuenta única y configuración.',
+  );
   process.exitCode = 1;
 });

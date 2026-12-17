@@ -1,4 +1,13 @@
-import { BadRequestException, Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { Request, Response } from 'express';
 import { Config } from '../config';
 import { Sessions } from '../sessions/sessions';
@@ -8,6 +17,7 @@ import {
   deliver,
   ipOf,
   Public,
+  Roles,
   refreshCredential,
   trustedOrigin,
 } from '../sessions/http';
@@ -23,6 +33,7 @@ import {
 import { OtpLogin } from './otp';
 import { Passwords } from './passwords';
 
+@Roles('admin', 'client')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -31,6 +42,11 @@ export class AuthController {
     private readonly sessions: Sessions,
     private readonly config: Config,
   ) {}
+
+  @Get('me')
+  me(@Req() req: AuthRequest) {
+    return { userId: req.identity.user_id, email: req.identity.email, role: req.identity.role };
+  }
 
   @Public()
   @Post('login')

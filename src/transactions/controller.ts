@@ -2,9 +2,10 @@ import { BadRequestException, Controller, Get, Param, Query, Req } from '@nestjs
 import { Accounts } from '../authorization/accounts';
 import { AccountParams } from '../portfolio/portfolio';
 import { cutDate } from '../salesforce/real';
-import { AuthRequest } from '../sessions/http';
+import { AuthRequest, Roles } from '../sessions/http';
 import { TransactionParams, TransactionsQuery, TransactionSource } from './transactions';
 
+@Roles('client')
 @Controller('accounts/:accountId/transactions')
 export class TransactionsController {
   constructor(

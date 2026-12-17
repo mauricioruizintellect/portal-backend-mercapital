@@ -9,7 +9,7 @@ export class Accounts {
     const result = await this.db.pool.query(
       `SELECT l.account_id FROM account_links l
       JOIN users u ON l.user_id=u.id JOIN sessions s ON s.user_id=u.id
-      WHERE u.active AND l.active AND l.user_id=$1 AND l.account_id=$2 AND s.id=$3
+      WHERE u.active AND u.role='client' AND l.active AND l.user_id=$1 AND l.account_id=$2 AND s.id=$3
       AND s.revoked_at IS NULL AND least(s.access_until,s.expires_at)>now()`,
       [identity.user_id, account, identity.session_id],
     );

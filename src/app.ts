@@ -152,6 +152,11 @@ const codes: Record<number, string> = {
   503: 'UNAVAILABLE',
 };
 const domainCodes = new Set([
+  'ROLE_FORBIDDEN',
+  'ROLE_CONFLICT',
+  'ACCOUNT_ALREADY_LINKED',
+  'ACCOUNT_LINK_INACTIVE',
+  'ACCOUNT_NOT_LINKED',
   'ADVISOR_PHOTO_NOT_FOUND',
   'STATEMENT_NOT_FOUND',
   'ORDER_NOT_FOUND',

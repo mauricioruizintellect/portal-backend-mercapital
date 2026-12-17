@@ -2,6 +2,10 @@
 
 Todas las rutas de esta guía usan el prefijo `/api/v1`. Enviar los cuerpos POST como JSON. Los errores contienen `code` y `requestId`. Para soporte, conservar el identificador de la petición y el estado HTTP. El contrato formal incluye los cuerpos, parámetros y respuestas por operación. [OpenAPI](openapi.json)
 
+## Perfiles y sesión propia
+
+GET `/auth/me` devuelve `{userId, email, role}` tras completar OTP. role es `admin` o `client`; no es el parámetro client (`web`/`android`) del login. El frontend usa el perfil para su navegación, pero el servidor autoriza cada ruta. Las rutas financieras existentes requieren Cliente; Admin recibe 403 ROLE_FORBIDDEN. En fase 1 cada usuario local tiene como máximo una cuenta vinculada; GET accounts conserva su contrato de lista, con cero o una cuenta. No enviar role en login o aceptación: el DTO lo rechaza.
+
 ## Invitación y recuperación
 
 La aplicación web debe implementar `/auth/invite` y `/auth/recover`. El enlace recibido contiene el token en el fragmento `#token=…`. Leerlo en memoria, retirarlo de la barra con `history.replaceState` y excluir estas pantallas de analítica y captura de sesiones. El usuario introduce su contraseña de 12 a 128 caracteres y confirma el formulario. Enviar `{token, password}` a `POST /auth/invitation/accept` o `POST /auth/password/reset` según la pantalla. Una respuesta 204 permite volver al login. Para solicitar recuperación, enviar `{email}` a `POST /auth/password/recover` y mostrar el mismo mensaje al recibir 202.
