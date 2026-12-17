@@ -645,3 +645,86 @@ test('asesor: CLI guarda ficha, carga y retira foto sin exponer datos',async()=>
   command('deactivate','cli@example.test');assert.equal(await advisors.find('cli@example.test'),undefined);
  }finally{await rm(folder,{recursive:true,force:true});}
 });
+
+test('perfiles: Admin y Cliente mantienen OTP, auth/me y separación financiera',async()=>{
+ const email='admin-fixture'+(++seq)+'@example.test';
+ await app.get(Passwords).inviteAdmin(email);
+ const accepted=await post('invitation/accept',{token:letter(email,'invite'),password});
+ assert.equal(accepted.status,204);assert.equal(accepted.headers.get('set-cookie'),null);
+ const challenge=await login(email);
+ assert.equal((await fetch(base+'/auth/me',{headers:bearer(challenge)})).status,401);
+ const verify=await post('otp/verify',{challenge,code:letter(email,'otp')});assert.equal(verify.status,200);
+ const tokens=await verify.json(),headers=bearer(tokens.accessToken);
+ const response=await fetch(base+'/auth/me',{headers});assert.equal(response.status,200);
+ const me=await response.json();assert.equal(me.role,'admin');assert.equal(me.email,email);
+ assert.deepEqual(Object.keys(me).sort(),['email','role','userId']);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ for(const path of ['/accounts','/accounts/DEMO-A/portfolio/summary','/accounts/DEMO-A/portfolio/fixed-income',
+  '/accounts/DEMO-A/portfolio/equity','/accounts/DEMO-A/portfolio/liquidity','/accounts/DEMO-A/portfolio/maturities',
+  '/accounts/DEMO-A/statements','/accounts/DEMO-A/transactions','/accounts/DEMO-A/requests/options','/accounts/DEMO-A/advisor','/accounts/DEMO-A/advisor/photo']){
+  const denied=await fetch(base+path,{headers});assert.equal(denied.status,403,path);assert.equal((await denied.json()).code,'ROLE_FORBIDDEN');
+ }
+ const deniedPost=await fetch(base+'/accounts/DEMO-A/requests',{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'});
+ assert.equal(deniedPost.status,403);
+ await assert.rejects(app.get(Passwords).invite(email,'DEMO-A'));
+ await assert.rejects(db.pool.query("INSERT INTO account_links(user_id,account_id) VALUES($1,'DEMO-A')",[me.userId]),/ACCOUNT_ROLE_FORBIDDEN/);
+ const clientEmail=await setup(),client=await session(clientEmail);
+ const clientMe=await fetch(base+'/auth/me',{headers:bearer(client.accessToken)});assert.equal((await clientMe.json()).role,'client');
+ await assert.rejects(app.get(Passwords).inviteAdmin(clientEmail),/ROLE_CONFLICT/);
+ const escalated=await post('login',{email:clientEmail,password,client:'android',role:'admin'});assert.equal(escalated.status,400);
+ const logout=await post('logout',{},headers);assert.equal(logout.status,204);
+ assert.equal((await fetch(base+'/auth/me',{headers})).status,401);
+});
+
+test('perfiles: cambiar rol revoca sesiones, refresh y desafíos pendientes',async()=>{
+ const email='admin-role'+(++seq)+'@example.test';await app.get(Passwords).inviteAdmin(email);
+ assert.equal((await post('invitation/accept',{token:letter(email,'invite'),password})).status,204);
+ const tokens=await session(email);const challenge=await login(email);
+ await db.pool.query("UPDATE users SET role='client' WHERE email=$1",[email]);
+ assert.equal((await fetch(base+'/auth/me',{headers:bearer(tokens.accessToken)})).status,401);
+ assert.equal((await post('refresh',{refreshToken:tokens.refreshToken})).status,401);
+ assert.equal((await post('otp/verify',{challenge,code:letter(email,'otp')})).status,401);
+ const newTokens=await session(email);
+ assert.equal((await (await fetch(base+'/auth/me',{headers:bearer(newTokens.accessToken)})).json()).role,'client');
+});
+
+test('cuenta única: invitaciones concurrentes no cambian ni agregan una segunda cuenta',async()=>{
+ const email='single'+(++seq)+'@example.test',passwords=app.get(Passwords);
+ const before=mailbox.length;
+ const results=await Promise.allSettled([passwords.invite(email,'DEMO-A'),passwords.invite(email,'DEMO-B')]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(results.filter(r=>r.status==='rejected')[0].reason.message,'ACCOUNT_ALREADY_LINKED');
+ assert.equal(mailbox.length,before+1);
+ const user=(await db.pool.query('SELECT id FROM users WHERE email=$1',[email])).rows[0].id;
+ const links=await db.pool.query('SELECT account_id FROM account_links WHERE user_id=$1',[user]);assert.equal(links.rows.length,1);
+ const chosen=links.rows[0].account_id;
+ await passwords.invite(email,chosen);assert.equal(mailbox.length,before+2);
+ await db.pool.query('UPDATE account_links SET active=false WHERE user_id=$1',[user]);
+ await assert.rejects(passwords.invite(email,chosen),/ACCOUNT_LINK_INACTIVE/);
+ await assert.rejects(db.pool.query("INSERT INTO account_links(user_id,account_id) VALUES($1,'DEMO-C')",[user]),e=>e.code==='23505');
+ assert.equal((await db.pool.query('SELECT active FROM account_links WHERE user_id=$1',[user])).rows[0].active,false);
+});
+
+test('CLI: alta Admin sin cuenta y vínculo Cliente sin reemplazos',async()=>{
+ const {mkdtemp,rm}=require('node:fs/promises');
+ const {join}=require('node:path');const {tmpdir}=require('node:os');
+ const folder=await mkdtemp(join(tmpdir(),'profile-cli-'));
+ const entry=join(process.cwd(),'dist/admin.js');
+ const command=(...args)=>execFileSync(process.execPath,[entry,...args],{cwd:folder,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+ try{
+  const adminEmail='admin-cli'+(++seq)+'@example.test';command('invite-admin',adminEmail);
+  const found=(await db.pool.query('SELECT id,role,password_hash FROM users WHERE email=$1',[adminEmail])).rows[0];
+  assert.equal(found.role,'admin');assert.equal(found.password_hash,null);
+  assert.equal((await db.pool.query('SELECT count(*) AS n FROM account_links WHERE user_id=$1',[found.id])).rows[0].n,'0');
+  assert.throws(()=>command('link',adminEmail,'DEMO-A'));
+  const email=await setup();command('link',email,'DEMO-A');
+  assert.throws(()=>command('link',email,'DEMO-B'));
+  command('unlink',email,'DEMO-A');assert.throws(()=>command('link',email,'DEMO-B'));command('link',email,'DEMO-A');
+  assert.throws(()=>command('invite-admin',email));
+  assert.equal((await db.pool.query('SELECT account_id,active FROM account_links WHERE user_id=(SELECT id FROM users WHERE email=$1)',[email])).rows[0].account_id,'DEMO-A');
+  const real15='001Su00000AbCdE',real18='001Su00000AbCdEIAV';
+  const idEmail=await setup(real15);
+  command('link',idEmail,real18);command('unlink',idEmail,real15);
+  assert.equal((await db.pool.query('SELECT active FROM account_links WHERE user_id=(SELECT id FROM users WHERE email=$1)',[idEmail])).rows[0].active,false);
+ }finally{await rm(folder,{recursive:true,force:true});}
+});

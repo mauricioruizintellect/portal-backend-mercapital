@@ -1,8 +1,9 @@
 import { Controller, Get, Param, Req } from '@nestjs/common';
 import { Accounts } from '../authorization/accounts';
-import { AuthRequest } from '../sessions/http';
+import { AuthRequest, Roles } from '../sessions/http';
 import { AccountParams, PortfolioSource } from './portfolio';
 
+@Roles('client')
 @Controller('accounts/:accountId/portfolio')
 export class PortfolioController {
   constructor(

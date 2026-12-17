@@ -4,7 +4,10 @@ import { audit, Database } from '../database';
 import { digest, token } from '../auth/credentials';
 
 export type Client = 'web' | 'android';
+export type Role = 'admin' | 'client';
 export interface Identity {
+  role: Role;
+  email: string;
   user_id: string;
   session_id: string;
   client: Client;
@@ -44,7 +47,7 @@ export class Sessions {
 
   async authenticate(raw: string, client: Client): Promise<Identity> {
     const result = await this.db.pool.query<Identity>(
-      `SELECT s.id AS session_id,s.user_id,s.client FROM sessions s
+      `SELECT s.id AS session_id,s.user_id,s.client,u.role,u.email FROM sessions s
       JOIN users u ON u.id=s.user_id WHERE s.access_digest=$1 AND s.client=$2 AND u.active
       AND s.revoked_at IS NULL AND least(s.access_until,s.expires_at)>now()`,
       [digest(raw), client],

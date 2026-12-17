@@ -1057,7 +1057,8 @@
           "401": {
             "description": "Sesión inválida"
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/portfolio/summary": {
@@ -1116,7 +1117,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1145,7 +1146,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/portfolio/fixed-income": {
@@ -1204,7 +1206,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1233,7 +1235,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/portfolio/equity": {
@@ -1292,7 +1295,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1321,7 +1324,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/portfolio/liquidity": {
@@ -1380,7 +1384,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1409,7 +1413,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/portfolio/maturities": {
@@ -1468,7 +1473,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1497,7 +1502,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/statements": {
@@ -1556,7 +1562,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1585,7 +1591,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/statements/{documentId}/pdf": {
@@ -1662,7 +1669,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1684,7 +1691,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/transactions": {
@@ -1790,7 +1798,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1820,7 +1828,7 @@
             }
           }
         },
-        "description": "Filtros y paginación sobre las 500 órdenes que como máximo devuelve el controlador de origen. El total nominal corresponde al conjunto de origen, antes de los filtros."
+        "description": "Filtros y paginación sobre las 500 órdenes que como máximo devuelve el controlador de origen. El total nominal corresponde al conjunto de origen, antes de los filtros. Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/transactions/{orderId}": {
@@ -1888,7 +1896,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1910,7 +1918,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/requests/options": {
@@ -1969,7 +1978,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1998,7 +2007,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/requests": {
@@ -2077,7 +2087,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2127,7 +2137,7 @@
             }
           }
         },
-        "description": "El backend deriva userId de la sesión. Tipos certificado, dividendos y otras solicitudes requieren orderIds vacío. ContactId queda vacío en Salesforce. Una respuesta ambigua solo se concilia mediante lectura; no se repite el POST remoto."
+        "description": "El backend deriva userId de la sesión. Tipos certificado, dividendos y otras solicitudes requieren orderIds vacío. ContactId queda vacío en Salesforce. Una respuesta ambigua solo se concilia mediante lectura; no se repite el POST remoto. Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/advisor": {
@@ -2186,7 +2196,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2216,7 +2226,7 @@
             }
           }
         },
-        "description": "Salesforce solo aporta ownerEmail. Los datos e imagen se administran localmente. Un asesor sin coincidencia activa devuelve advisor null; un fallo Salesforce devuelve 503. Respuesta no-store."
+        "description": "Salesforce solo aporta ownerEmail. Los datos e imagen se administran localmente. Un asesor sin coincidencia activa devuelve advisor null; un fallo Salesforce devuelve 503. Respuesta no-store. Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
       }
     },
     "/accounts/{accountId}/advisor/photo": {
@@ -2282,7 +2292,7 @@
             }
           },
           "403": {
-            "description": "Cuenta sin vinculación",
+            "description": "ROLE_FORBIDDEN para Admin; ACCOUNT_FORBIDDEN para una cuenta sin vínculo autorizado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2312,7 +2322,64 @@
             }
           }
         },
-        "description": "Revalida sesión, cuenta y Owner. PNG o JPEG de hasta 2 MiB; no-store y nosniff. Sin carga pública: administración mediante CLI. En web usar cookies de sesión o descarga autenticada a Blob; Android envía Bearer. Nunca colocar tokens en la URL."
+        "description": "Revalida sesión, cuenta y Owner. PNG o JPEG de hasta 2 MiB; no-store y nosniff. Sin carga pública: administración mediante CLI. En web usar cookies de sesión o descarga autenticada a Blob; Android envía Bearer. Nunca colocar tokens en la URL. Requiere perfil Cliente; en fase 1 un usuario local tiene como máximo una cuenta vinculada."
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "operationId": "currentUser",
+        "summary": "Consultar la identidad y perfil de la sesión",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "description": "Disponible para Admin y Cliente solo después de completar OTP. El perfil se obtiene de PostgreSQL, no del cuerpo del login ni del transporte web/android. No devuelve credenciales.",
+        "responses": {
+          "200": {
+            "description": "Identidad propia y perfil vigente; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta sin vinculación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -3394,6 +3461,32 @@
               }
             ],
             "nullable": true
+          }
+        }
+      },
+      "CurrentUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "email",
+          "role"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "client"
+            ]
           }
         }
       }

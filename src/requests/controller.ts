@@ -13,7 +13,7 @@ import { validateSync } from 'class-validator';
 import { Accounts } from '../authorization/accounts';
 import { AccountParams } from '../portfolio/portfolio';
 import { id18 } from '../salesforce/real';
-import { AuthRequest } from '../sessions/http';
+import { AuthRequest, Roles } from '../sessions/http';
 import {
   NewServiceRequest,
   RequestSource,
@@ -22,6 +22,7 @@ import {
 } from './service-requests';
 import { Submissions } from './submissions';
 
+@Roles('client')
 @Controller('accounts/:accountId/requests')
 export class RequestsController {
   constructor(

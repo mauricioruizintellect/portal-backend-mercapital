@@ -1,12 +1,13 @@
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { IsOptional, Matches } from 'class-validator';
 import { Database } from '../database';
-import { AuthRequest } from '../sessions/http';
+import { AuthRequest, Roles } from '../sessions/http';
 import { accountPattern } from '../portfolio/portfolio';
 
 class AccountPage {
   @IsOptional() @Matches(accountPattern) after?: string;
 }
+@Roles('client')
 @Controller('accounts')
 export class AccountsController {
   constructor(private readonly db: Database) {}

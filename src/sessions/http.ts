@@ -10,10 +10,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import { CookieOptions, Request, Response } from 'express';
 import { Config } from '../config';
-import { Client, Identity, Sessions, Tokens } from './sessions';
+import { Client, Identity, Role, Sessions, Tokens } from './sessions';
 import { tokenPattern } from '../auth/http.dto';
 
 export const Public = () => SetMetadata('publicRoute', true);
+export const Roles = (...roles: Role[]) => SetMetadata('allowedRoles', roles);
 export type AuthRequest = Request & { identity: Identity };
 export const ipOf = (req: Request) => req.ip ?? req.socket.remoteAddress ?? 'unknown';
 export const accessCookie = '__Host-mc_access';
@@ -71,6 +72,11 @@ export class AccessGuard implements CanActivate {
     const raw = web ?? auth?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     if (!raw) throw new UnauthorizedException();
     req.identity = await this.sessions.authenticate(raw, web ? 'web' : 'android');
+    const roles = this.reflector.getAllAndOverride<Role[]>('allowedRoles', [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!roles?.includes(req.identity.role)) throw new ForbiddenException('ROLE_FORBIDDEN');
     return true;
   }
 }

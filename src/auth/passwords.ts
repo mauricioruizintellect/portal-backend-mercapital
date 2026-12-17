@@ -11,6 +11,7 @@ import { audit, Database } from '../database';
 import { Mail } from '../mail/mail';
 import { digest, passwordOptions, token } from './credentials';
 import { Limits } from './limits';
+import { linkAccount } from '../authorization/links';
 
 @Injectable()
 export class Passwords implements OnModuleInit, OnModuleDestroy {
@@ -55,16 +56,28 @@ export class Passwords implements OnModuleInit, OnModuleDestroy {
     await this.db.transaction(async (c) => {
       const found = await c.query(
         `INSERT INTO users(email) VALUES ($1) ON CONFLICT(email) DO UPDATE SET email=excluded.email
-        WHERE users.active AND users.password_hash IS NULL RETURNING id`,
+        WHERE users.active AND users.role='client' AND users.password_hash IS NULL RETURNING id`,
         [email],
       );
       if (!found.rowCount) throw new ConflictException();
       const user = found.rows[0].id;
-      await c.query(
-        'INSERT INTO account_links(user_id,account_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
-        [user, account],
-      );
+      await linkAccount(c, user, account);
       await this.sendToken(c, user, email, 'invite');
+    });
+  }
+
+  // Solo la CLI de confianza invoca este alta; ninguna ruta admite elegir el perfil.
+  async inviteAdmin(email: string) {
+    await this.db.transaction(async (c) => {
+      const found = await c.query(
+        `INSERT INTO users(email,role) VALUES ($1,'admin')
+        ON CONFLICT(email) DO UPDATE SET email=excluded.email
+        WHERE users.role='admin' AND users.active AND users.password_hash IS NULL RETURNING id`,
+        [email],
+      );
+      if (!found.rowCount) throw new ConflictException('ROLE_CONFLICT');
+      await this.sendToken(c, found.rows[0].id, email, 'invite');
+      await audit(c, 'admin.invited', found.rows[0].id);
     });
   }
 

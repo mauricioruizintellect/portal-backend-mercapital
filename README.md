@@ -60,3 +60,5 @@ En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un
 - [Configuración pendiente y criterios para la segunda entrega](PENDIENTES_INTEGRACION.md).
 
 La ficha y fotografía de **Mi Asesor** se administran localmente; Salesforce identifica al asesor por correo del Owner. Consulta [la guía de carga y operación](docs/desarrollos/2026-12-16-mi-asesor-local.md).
+
+La [parte 1 de activación](docs/desarrollos/2026-12-16-activacion-parte1-perfiles.md) incorpora perfiles Admin/Cliente y cuenta única. Aplicar la migración antes de iniciar esta versión; si hay usuarios con varios vínculos, la migración se detiene para revisión. Alta administrativa: `npm run admin -- invite-admin admin@example.test` (ejemplo ficticio). GET `/api/v1/auth/me` informa el perfil de la sesión después del OTP. Los lotes y el histórico de login ampliado siguen pendientes.
