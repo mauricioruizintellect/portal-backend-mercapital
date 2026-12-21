@@ -5,6 +5,7 @@ import { Database } from '../database';
 import { digest } from '../auth/credentials';
 import { id18 } from '../salesforce/real';
 import { SalesforceTransport, unavailable } from '../salesforce/transport';
+import { soqlLiteral, soqlSearch } from '../salesforce/soql';
 
 export const accountIdPattern = /^001[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
 export type AccountType = 'natural' | 'juridica' | 'unsupported';
@@ -13,6 +14,7 @@ export interface CatalogAccount {
   name: string;
   type: AccountType;
   email: string | null;
+  ownerName?: string | null;
 }
 export interface CatalogPage {
   accounts: CatalogAccount[];
@@ -73,41 +75,72 @@ function parseAccount(value: unknown): CatalogAccount {
   };
 }
 
-const path = '/mercapital/v1/activacion/cuentas';
+const accountFields =
+  'SELECT Id, Name, IsPersonAccount, RecordType.DeveloperName, PersonEmail, mc_email__c, Owner.Name FROM Account';
+
 export class SalesforceActivationSource extends ActivationSource {
   constructor(private readonly transport: SalesforceTransport) {
     super();
   }
 
-  private async load(params: Record<string, string>): Promise<CatalogPage> {
-    const body = await this.transport.apexGet(await this.transport.authorize(), path, params);
-    if (!Array.isArray(body.accounts) || body.accounts.length > 50) throw unavailable();
-    const accounts = body.accounts.map(parseAccount);
-    if (new Set(accounts.map((account) => account.accountId)).size !== accounts.length)
-      throw unavailable();
-    const nextAfter = body.nextAfter;
+  private async load(conditions: string[], limit: number): Promise<CatalogAccount[]> {
+    const query =
+      accountFields +
+      (conditions.length ? ' WHERE ' + conditions.join(' AND ') : '') +
+      ' WITH USER_MODE ORDER BY Id LIMIT ' +
+      limit;
+    const records = await this.transport.query(await this.transport.authorize(), query);
+    const accounts = records.map((row) => {
+      const recordType = (row.RecordType as Record<string, unknown> | null)?.DeveloperName ?? null;
+      const account = parseAccount({
+        accountId: row.Id,
+        name: row.Name,
+        isPersonAccount: row.IsPersonAccount,
+        recordType,
+        officialEmail: row.IsPersonAccount
+          ? row.PersonEmail
+          : recordType === 'Business'
+            ? row.mc_email__c
+            : null,
+      });
+      const ownerName = (row.Owner as Record<string, unknown> | null)?.Name;
+      return { ...account, ownerName: typeof ownerName === 'string' ? ownerName : null };
+    });
     if (
-      nextAfter !== null &&
-      (typeof nextAfter !== 'string' ||
-        accounts.length !== 50 ||
-        nextAfter !== accounts.at(-1)?.accountId)
+      accounts.length > limit ||
+      new Set(accounts.map((account) => account.accountId)).size !== accounts.length
     )
       throw unavailable();
-    return { accounts, nextAfter: nextAfter as string | null };
+    return accounts;
   }
 
   async search(query: string, after?: string) {
-    return this.load({ q: query, ...(after ? { after } : {}) });
+    const conditions: string[] = [];
+    if (query.trim()) {
+      const term = soqlSearch(query.trim());
+      const id = accountIdPattern.test(query) ? ' OR Id = ' + soqlLiteral(id18(query)) : '';
+      conditions.push(
+        '(Name LIKE ' +
+          term +
+          ' OR (IsPersonAccount = true AND PersonEmail LIKE ' +
+          term +
+          ") OR (IsPersonAccount = false AND RecordType.DeveloperName = 'Business' AND mc_email__c LIKE " +
+          term +
+          ')' +
+          id +
+          ')',
+      );
+    }
+    if (after) conditions.push('Id > ' + soqlLiteral(after));
+    const records = await this.load(conditions, 51);
+    const accounts = records.slice(0, 50);
+    return { accounts, nextAfter: records.length > 50 ? accounts.at(-1)!.accountId : null };
   }
 
   async resolve(ids: string[]) {
-    const page = await this.load({ ids: ids.join(',') });
-    if (
-      page.nextAfter !== null ||
-      page.accounts.some((account) => !ids.includes(account.accountId))
-    )
-      throw unavailable();
-    return page.accounts;
+    const accounts = await this.load(['Id IN (' + ids.map(soqlLiteral).join(',') + ')'], 50);
+    if (accounts.some((account) => !ids.includes(account.accountId))) throw unavailable();
+    return accounts;
   }
 }
 

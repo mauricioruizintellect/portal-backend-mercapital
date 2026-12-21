@@ -77,6 +77,37 @@ export class SalesforceTransport {
     }
   }
 
+  async query(authorization: SalesforceAuthorization, soql: string): Promise<Row[]> {
+    try {
+      const url = new URL('/services/data/v66.0/query', authorization.origin);
+      url.searchParams.set('q', soql);
+      const response = await fetch(url, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          Authorization: 'Bearer ' + authorization.accessToken,
+          Accept: 'application/json',
+        },
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw unavailable();
+      }
+      const body = await json(response);
+      if (
+        body.done !== true ||
+        !Array.isArray(body.records) ||
+        body.records.length > 51 ||
+        body.records.some((row) => !row || typeof row !== 'object' || Array.isArray(row))
+      ) {
+        throw unavailable();
+      }
+      return body.records;
+    } catch {
+      throw unavailable();
+    }
+  }
+
   async apexPost(bearer: SalesforceAuthorization, path: string, body: unknown): Promise<Row> {
     try {
       const response = await fetch(new URL('/services/apexrest' + path, bearer.origin), {

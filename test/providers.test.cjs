@@ -245,6 +245,7 @@ test('configuración de producción conserva loopback y limita Docker a la BD y 
     POSTMARK_TOKEN: 'fixture',
     MAIL_FROM: 'sender@example.test',
     SALESFORCE_PROVIDER: 'real',
+    SALESFORCE_ADMIN_PROVIDER: 'real',
     SF_ORIGIN: 'https://fixture.my.salesforce.com',
     SF_CLIENT_ID: 'fixture',
     SF_CLIENT_SECRET: 'fixture',
@@ -262,6 +263,9 @@ test('configuración de producción conserva loopback y limita Docker a la BD y 
     process.env.MAIL_PROVIDER = 'mock';
     assert.throws(() => new Config(), /simulado/);
     process.env.MAIL_PROVIDER = 'postmark';
+    process.env.SALESFORCE_ADMIN_PROVIDER = 'mock';
+    assert.throws(() => new Config(), /simulado/);
+    process.env.SALESFORCE_ADMIN_PROVIDER = 'real';
     process.env.DATABASE_URL = 'postgresql://app@remote.example.test/db';
     assert.throws(() => new Config(), /DATABASE_URL/);
     process.env.DATABASE_URL = 'postgresql://app@database/db';
@@ -300,6 +304,7 @@ test('configuración de producción conserva loopback y limita Docker a la BD y 
       NODE_ENV: 'development',
       MAIL_PROVIDER: 'mock',
       SALESFORCE_PROVIDER: 'mock',
+      SALESFORCE_ADMIN_PROVIDER: 'mock',
       TRUSTED_PROXY_IP: '',
     });
     assert.equal(new Config().listenHost, '0.0.0.0');
@@ -575,20 +580,33 @@ test('vencimientos: vacío, decimales largos y fallos de origen', async (t) => {
 test('catálogo de activación: correo oficial y tipo de cuenta validados, sin fallback real', async (t) => {
   const { SalesforceActivationSource } = require('../dist/activation/catalog');
   const rows = [
-    {accountId:'001000000000001AAA',name:'Persona',isPersonAccount:true,recordType:'PersonAccount',officialEmail:' A@EXAMPLE.TEST '},
-    {accountId:'001000000000002AAA',name:'Compañía',isPersonAccount:false,recordType:'Business',officialEmail:'b@example.test'},
-    {accountId:'001000000000003AAA',name:'Otro',isPersonAccount:false,recordType:'IndustriesBusiness',officialEmail:'c@example.test'},
+    {Id:'001000000000001AAA',Name:'Persona',IsPersonAccount:true,RecordType:{DeveloperName:'PersonAccount'},PersonEmail:' A@EXAMPLE.TEST ',mc_email__c:null,Owner:{Name:'Asesor'}},
+    {Id:'001000000000002AAA',Name:'Compañía',IsPersonAccount:false,RecordType:{DeveloperName:'Business'},PersonEmail:null,mc_email__c:'b@example.test',Owner:null},
+    {Id:'001000000000003AAA',Name:'Otro',IsPersonAccount:false,RecordType:{DeveloperName:'IndustriesBusiness'},PersonEmail:null,mc_email__c:'c@example.test',Owner:null},
   ];
-  const calls = salesforce(t, () => asJson({accounts:rows,nextAfter:null}));
+  const calls = salesforce(t, () => asJson({records:rows,done:true}));
   const source = new SalesforceActivationSource(new SalesforceTransport(config));
   const page = await source.search("Persona");
   assert.equal(page.accounts[0].email,'a@example.test');
+  assert.equal(page.accounts[0].ownerName,'Asesor');
   assert.equal(page.accounts[0].type,'natural');
   assert.equal(page.accounts[1].type,'juridica');
   assert.equal(page.accounts[2].type,'unsupported');
   assert.equal(page.accounts[2].email,null);
-  assert.ok(String(calls[0].url).includes('/activacion/cuentas'));
+  assert.ok(String(calls[0].url).includes('/services/data/v66.0/query'));
+  assert.match(new URL(calls[0].url).searchParams.get('q'),/WITH USER_MODE ORDER BY Id LIMIT 51/);
   await assert.rejects(source.resolve(['001000000000001AAA']),/SALESFORCE_UNAVAILABLE/);
+});
+
+test('directorio Salesforce: propietarios de cuentas, búsqueda y correo único', async (t) => {
+  const { SalesforceAdvisorDirectory } = require('../dist/advisors/directory');
+  const record={Id:'005000000000001AAA',Name:'Asesor',Email:'asesor@example.test',Phone:null,MobilePhone:'+593999000001',IsActive:true};
+  const calls=salesforce(t,()=>asJson({records:[record],done:true}));
+  const directory=new SalesforceAdvisorDirectory(new SalesforceTransport(config));
+  const page=await directory.search("Asesor");
+  assert.equal(page.advisors[0].email,'asesor@example.test');
+  assert.match(new URL(calls[0].url).searchParams.get('q'),/Id IN \(SELECT OwnerId FROM Account\)/);
+  assert.equal((await directory.resolve(record.Id)).name,'Asesor');
 });
 
 test('transporte Salesforce conserva el origen asociado al token durante la rotación', async (t) => {

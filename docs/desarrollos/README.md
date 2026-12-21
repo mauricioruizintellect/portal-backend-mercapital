@@ -33,3 +33,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Activación parte 2: panel administrativo](2026-12-21-activacion-panel-admin.md): catálogo PN/PJ, selección y previsualización, invitaciones idempotentes y cuenta vinculada al aceptar. Wrapper Salesforce de lectura pendiente de validación y despliegue autorizado en UAT.
 
 [Configuración Salesforce desde Admin](2026-12-21-configuracion-salesforce-admin.md): credenciales cifradas, prueba OAuth antes de guardar y renovación efectiva de la conexión en el proveedor real.
+
+[Administración de asesores y catálogos Salesforce](2026-12-21-administracion-asesores.md): catálogo de cuentas y propietarios mediante REST SOQL, ficha local editable y fotografías desde Admin.

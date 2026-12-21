@@ -41,6 +41,7 @@ before(async () => {
     WEB_ORIGINS: origin,
     MAIL_PROVIDER: 'mock',
     SALESFORCE_PROVIDER: 'mock',
+    SALESFORCE_ADMIN_PROVIDER: 'mock',
   });
   execFileSync(
     process.execPath,
@@ -922,4 +923,44 @@ test('configuración Salesforce: solo Admin, cifrado, vigencia y prueba previa a
   try {
     await assert.rejects(connection.credentials(),/SALESFORCE_CONFIG_UNAVAILABLE/);
   } finally {await db.pool.query('UPDATE salesforce_connection SET ciphertext=$1',[latest]);}
+});
+
+test('directorio administrativo de asesores: ficha local, foto y permisos', async () => {
+  const email = 'advisor-management-admin@example.test';
+  await app.get(Passwords).inviteAdmin(email);
+  assert.equal((await post('invitation/accept',{token:letter(email,'invite'),password})).status,204);
+  const adminTokens = await session(email);
+  const clientTokens = await session(await setup());
+  const root = base + '/admin/advisors';
+  const call = (path='',body,headers=bearer(adminTokens.accessToken)) => fetch(root + path,{
+    method:body===undefined?'GET':'POST',headers:{...headers,...(body===undefined?{}:{'content-type':'application/json'})},
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  });
+  assert.equal((await call('',undefined,{})).status,401);
+  assert.equal((await call('',undefined,bearer(clientTokens.accessToken))).status,403);
+  const page=await (await call('?q=Segundo')).json();
+  const row=page.advisors[0];
+  assert.equal(row.email,'segundo@example.test');
+  const path='/'+row.salesforceId;
+  const input={name:'Segundo Asesor Actualizado',phone:'02 111 1111',mobile:'+593999000001',active:true};
+  assert.equal((await call(path,input,bearer(clientTokens.accessToken))).status,403);
+  assert.equal((await call(path,{...input,email:'invalid@example.test'})).status,400);
+  assert.equal((await call(path,input)).status,204);
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=';
+  assert.equal((await call(path+'/photo',{base64:'invalid'})).status,400);
+  assert.equal((await call(path+'/photo',{base64:png})).status,204);
+  const current=(await (await call('?q=Segundo')).json()).advisors[0];
+  assert.equal(current.profile.name,input.name);
+  assert.equal(current.profile.hasPhoto,true);
+  const photoPath='/photo/'+current.profile.id;
+  assert.equal((await call(photoPath,undefined,bearer(clientTokens.accessToken))).status,403);
+  const photo=await call(photoPath);
+  assert.equal(photo.headers.get('content-type'),'image/png');
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()),Buffer.from(png,'base64'));
+  assert.equal((await call(path,{...input,active:false})).status,204);
+  const inactive=(await (await call('?q=Segundo')).json()).advisors[0];
+  assert.equal(inactive.profile.active,false);
+  assert.equal(inactive.profile.hasPhoto,true);
+  assert.equal((await call(path+'/photo',{base64:null})).status,204);
+  assert.equal((await call(photoPath)).status,404);
 });

@@ -48,6 +48,12 @@ import { RequestSource } from './requests/service-requests';
 import { SalesforceRequests } from './requests/real';
 import { MockRequests } from './requests/mock';
 import { Submissions } from './requests/submissions';
+import { AdvisorAdminController } from './advisors/admin.controller';
+import {
+  AdvisorDirectory,
+  MockAdvisorDirectory,
+  SalesforceAdvisorDirectory,
+} from './advisors/directory';
 import { AdvisorController } from './advisors/controller';
 import { Advisors } from './advisors/advisors';
 import { AdvisorOwnerSource } from './advisors/advisor';
@@ -93,6 +99,7 @@ class ApiContract {
     ActivationController,
     SalesforceConfigurationController,
     AdvisorController,
+    AdvisorAdminController,
     RequestsController,
     TransactionsController,
     StatementsController,
@@ -114,13 +121,23 @@ class ApiContract {
     SalesforceConnection,
     Submissions,
     Advisors,
+    {
+      provide: AdvisorDirectory,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforceAdmin === 'mock'
+          ? new MockAdvisorDirectory()
+          : new SalesforceAdvisorDirectory(t),
+    },
     ActivationCatalog,
     ClientInvitations,
     {
       provide: ActivationSource,
       inject: [Config, SalesforceTransport],
       useFactory: (c: Config, t: SalesforceTransport) =>
-        c.salesforce === 'mock' ? new MockActivationSource() : new SalesforceActivationSource(t),
+        c.salesforceAdmin === 'mock'
+          ? new MockActivationSource()
+          : new SalesforceActivationSource(t),
     },
     {
       provide: Mail,
@@ -182,6 +199,10 @@ const domainCodes = new Set([
   'ACCOUNT_LINK_INACTIVE',
   'ACCOUNT_NOT_LINKED',
   'ADVISOR_PHOTO_NOT_FOUND',
+  'ADVISOR_NOT_FOUND',
+  'ADVISOR_EMAIL_CONFLICT',
+  'INVALID_PHOTO',
+  'INVALID_ADVISOR_NAME',
   'STATEMENT_NOT_FOUND',
   'ORDER_NOT_FOUND',
   'DOCUMENT_UNAVAILABLE',
@@ -252,7 +273,14 @@ export async function buildApp() {
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
     exposedHeaders: ['X-Request-Id'],
   });
-  app.use(json({ limit: '16kb', strict: true }));
+  const ordinaryJson = json({ limit: '16kb', strict: true });
+  const photoJson = json({ limit: '3mb', strict: true });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const isPhotoUpload =
+      req.method === 'POST' &&
+      /^\/api\/v1\/admin\/advisors\/005[A-Za-z0-9]{15}\/photo$/.test(req.path);
+    return (isPhotoUpload ? photoJson : ordinaryJson)(req, res, next);
+  });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
     new ValidationPipe({

@@ -79,6 +79,7 @@ export class SalesforceConnection {
   private publicStatus(row: StoredConnection | null) {
     return {
       provider: this.config.salesforce,
+      adminProvider: this.config.salesforceAdmin,
       editable: Boolean(this.config.sfConfigKey),
       configured: Boolean(row || this.config.sf),
       source: row ? 'database' : this.config.sf ? 'environment' : 'none',
@@ -99,7 +100,11 @@ export class SalesforceConnection {
     if (row) this.decrypt(row);
     // Una organización distinta podría interpretar los mismos AccountId de una copia de Salesforce.
     const currentOrigin = row?.origin ?? this.config.sf?.origin;
-    if (this.config.salesforce === 'real' && currentOrigin && origin !== currentOrigin)
+    if (
+      (this.config.salesforce === 'real' || this.config.salesforceAdmin === 'real') &&
+      currentOrigin &&
+      origin !== currentOrigin
+    )
       throw new ConflictException('SALESFORCE_ORIGIN_LOCKED');
   }
 

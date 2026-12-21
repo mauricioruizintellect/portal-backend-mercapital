@@ -66,13 +66,16 @@ export class Config {
   readonly port = Number(process.env.PORT ?? 3000);
   readonly mail = choice('MAIL_PROVIDER', ['mock', 'postmark'] as const);
   readonly salesforce = choice('SALESFORCE_PROVIDER', ['mock', 'real'] as const);
+  readonly salesforceAdmin = process.env.SALESFORCE_ADMIN_PROVIDER
+    ? choice('SALESFORCE_ADMIN_PROVIDER', ['mock', 'real'] as const)
+    : this.salesforce;
   readonly postmark =
     this.mail === 'postmark'
       ? { token: required('POSTMARK_TOKEN'), from: required('MAIL_FROM') }
       : null;
   readonly sfConfigKey = process.env.SF_CONFIG_ENCRYPTION_KEY?.trim() || null;
   readonly sf: SalesforceCredentials | null =
-    this.salesforce === 'real' &&
+    (this.salesforce === 'real' || this.salesforceAdmin === 'real') &&
     (!this.sfConfigKey ||
       process.env.SF_ORIGIN ||
       process.env.SF_CLIENT_ID ||
@@ -102,7 +105,10 @@ export class Config {
       throw new Error('TRUSTED_PROXY_IP');
     if (!/^[0-9a-f]{64}$/i.test(this.secret)) throw new Error('OTP_SECRET');
     if (!Number.isInteger(this.port) || this.port < 1 || this.port > 65535) throw new Error('PORT');
-    if (this.production && (this.mail === 'mock' || this.salesforce === 'mock'))
+    if (
+      this.production &&
+      (this.mail === 'mock' || this.salesforce === 'mock' || this.salesforceAdmin === 'mock')
+    )
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
     if (this.sfConfigKey && !/^[0-9a-f]{64}$/i.test(this.sfConfigKey))
