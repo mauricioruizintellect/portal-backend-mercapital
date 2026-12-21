@@ -79,3 +79,7 @@ Ejecutar las migraciones desde la imagen que corresponde al release usando un ro
 ## Activación de clientes por lotes
 
 Para la revisión del panel Admin, aplicar la migración de activación antes de iniciar la API y actualizar los permisos de los roles conforme a la [ficha de entrega](../docs/desarrollos/2026-12-21-activacion-panel-admin.md). Una instancia del worker del backend procesa la cola transaccional; la selección con bloqueo y el identificador de despacho evitan que varios procesos reclamen la misma tarea. Revisar envíos bloqueados o sin confirmación desde el panel. El wrapper Salesforce de catálogo requiere despliegue y validación UAT por el propietario antes de habilitar invitaciones reales.
+
+## Credenciales Salesforce administradas por el portal
+
+Aplicar la migración de configuración y conceder SELECT/INSERT/UPDATE sobre salesforce_connection al rol runtime. Provisionar `SF_CONFIG_ENCRYPTION_KEY` en el archivo privado del servicio, independiente de OTP_SECRET, y custodiarla fuera de los respaldos de PostgreSQL. Su pérdida impide descifrar las credenciales guardadas. Consultar [la ficha de configuración](../docs/desarrollos/2026-12-21-configuracion-salesforce-admin.md).

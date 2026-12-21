@@ -33,6 +33,8 @@ import { PortfolioSource } from './portfolio/portfolio';
 import { MockPortfolio } from './salesforce/mock';
 import { SalesforcePortfolio } from './salesforce/real';
 import { SalesforceTransport } from './salesforce/transport';
+import { SalesforceConnection } from './salesforce/connection';
+import { SalesforceConfigurationController } from './salesforce/configuration.controller';
 import { StatementsController } from './documents/controller';
 import { StatementSource } from './documents/statements';
 import { MockStatements } from './documents/mock';
@@ -89,6 +91,7 @@ class ApiContract {
 @Module({
   controllers: [
     ActivationController,
+    SalesforceConfigurationController,
     AdvisorController,
     RequestsController,
     TransactionsController,
@@ -108,6 +111,7 @@ class ApiContract {
     Passwords,
     Accounts,
     SalesforceTransport,
+    SalesforceConnection,
     Submissions,
     Advisors,
     ActivationCatalog,
@@ -186,6 +190,11 @@ const domainCodes = new Set([
   'ACCOUNT_FORBIDDEN',
   'PORTFOLIO_NO_DATA',
   'SALESFORCE_UNAVAILABLE',
+  'SALESFORCE_CONFIG_UNAVAILABLE',
+  'SALESFORCE_NOT_CONFIGURED',
+  'SALESFORCE_INVALID_ORIGIN',
+  'SALESFORCE_CONFIG_CHANGED',
+  'SALESFORCE_ORIGIN_LOCKED',
   'MAIL_UNAVAILABLE',
   'RATE_LIMIT',
   'IDEMPOTENCY_CONFLICT',

@@ -37,6 +37,7 @@ before(async () => {
     DATABASE_URL: url.href,
     NODE_ENV: 'test',
     OTP_SECRET: randomBytes(32).toString('hex'),
+    SF_CONFIG_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     WEB_ORIGINS: origin,
     MAIL_PROVIDER: 'mock',
     SALESFORCE_PROVIDER: 'mock',
@@ -824,4 +825,101 @@ test('activación administrativa: catálogo, conflictos, lote idempotente y vín
     accountIds:[shared[index].accountId],fingerprint:row.fingerprint,
   },randomUUID())));
   assert.deepEqual(raced.map(row=>row.status).sort(),[202,409]);
+});
+
+test('configuración Salesforce: solo Admin, cifrado, vigencia y prueba previa al reemplazo', async (t) => {
+  const { Config } = require('../dist/config');
+  const { SalesforceConnection } = require('../dist/salesforce/connection');
+  const { SalesforceTransport, unavailable } = require('../dist/salesforce/transport');
+  const email = 'sf-config-admin@example.test';
+  await app.get(Passwords).inviteAdmin(email);
+  assert.equal((await post('invitation/accept',{token:letter(email,'invite'),password})).status,204);
+  const adminTokens=await session(email);
+  const clientTokens=await session(await setup());
+  const root=base+'/admin/salesforce';
+  const headers=bearer(adminTokens.accessToken);
+  const operation=(body,path='')=>fetch(root+path,{method:body===undefined?'GET':'POST',
+    headers:{...headers,...(body===undefined?{}:{'content-type':'application/json'})},
+    ...(body===undefined?{}:{body:JSON.stringify(body)})});
+  assert.equal((await fetch(root)).status,401);
+  assert.equal((await fetch(root,{headers:bearer(clientTokens.accessToken)})).status,403);
+  assert.equal((await fetch(root,{method:'POST',headers:{...bearer(clientTokens.accessToken),'content-type':'application/json'},body:'{}'})).status,403);
+  const initial=await (await operation()).json();
+  assert.equal(initial.configured,false);
+  assert.equal(initial.editable,true);
+
+  const transport=app.get(SalesforceTransport);
+  const verified=[];
+  t.mock.method(transport,'authorizeCredentials',async settings=>{
+    verified.push(settings);
+    if(settings.id==='invalid-consumer') throw unavailable();
+    return {origin:settings.origin,accessToken:'synthetic-token-not-returned'};
+  });
+  const input={origin:'https://fixture.my.salesforce.com/',consumerKey:'fixture-consumer-key',consumerSecret:'fixture-consumer-secret',revision:null};
+  const invalidHosts=[
+    'http://fixture.my.salesforce.com',
+    'https://127.0.0.1',
+    'https://fixture.my.salesforce.com.evil.test',
+    'https://fixture.my.salesforce.com@evil.test',
+    'https://fixture.my.salesforce.com/services/oauth2/token',
+    'https://fixture.my.salesforce.com:444',
+  ];
+  for(const origin of invalidHosts) {
+    const denied=await operation({...input,origin});
+    assert.equal(denied.status,400);
+    assert.equal((await denied.json()).code,'SALESFORCE_INVALID_ORIGIN');
+  }
+  assert.equal(verified.length,0);
+  const first=await operation(input);
+  assert.equal(first.status,200);
+  const firstStatus=await first.json();
+  assert.equal(firstStatus.origin,'https://fixture.my.salesforce.com');
+  assert.equal(firstStatus.source,'database');
+  assert.equal(firstStatus.consumerKeyHint,'-key');
+  assert.ok(!JSON.stringify(firstStatus).includes(input.consumerSecret));
+  assert.ok(!JSON.stringify(firstStatus).includes(input.consumerKey));
+  const row=(await db.pool.query('SELECT * FROM salesforce_connection')).rows[0];
+  assert.ok(!row.ciphertext.includes(Buffer.from(input.consumerSecret)));
+  assert.ok(!row.ciphertext.includes(Buffer.from(input.consumerKey)));
+  assert.equal(row.iv.length,12);
+  assert.equal(row.auth_tag.length,16);
+  const connection=app.get(SalesforceConnection);
+  assert.deepEqual(await connection.credentials(),{origin:firstStatus.origin,id:input.consumerKey,secret:input.consumerSecret});
+
+  const bad=await operation({...input,consumerKey:'invalid-consumer',revision:firstStatus.revision});
+  assert.equal(bad.status,503);
+  assert.equal((await (await operation()).json()).revision,firstStatus.revision);
+  assert.equal((await connection.credentials()).secret,input.consumerSecret);
+  const before=verified.length;
+  const stale=await operation(input);
+  assert.equal(stale.status,409);
+  assert.equal(verified.length,before);
+  const updated=await operation({...input,consumerKey:'replacement-key',consumerSecret:'replacement-secret',revision:firstStatus.revision});
+  assert.equal(updated.status,200);
+  const updatedStatus=await updated.json();
+  assert.notEqual(updatedStatus.revision,firstStatus.revision);
+  await transport.authorize();
+  assert.equal(verified.at(-1).id,'replacement-key');
+  assert.equal(verified.at(-1).secret,'replacement-secret');
+
+  const testResult=await operation({},'/test');
+  assert.equal(testResult.status,200);
+  const checked=await testResult.json();
+  assert.equal(checked.connected,true);
+  assert.ok(!JSON.stringify(checked).includes('synthetic-token-not-returned'));
+
+  const config=app.get(Config);
+  const provider=config.salesforce;
+  config.salesforce='real';
+  try {
+    const other=await operation({...input,origin:'https://other.my.salesforce.com',revision:updatedStatus.revision});
+    assert.equal(other.status,409);
+    assert.equal((await other.json()).code,'SALESFORCE_ORIGIN_LOCKED');
+  } finally {config.salesforce=provider;}
+  const latest=(await db.pool.query('SELECT ciphertext FROM salesforce_connection')).rows[0].ciphertext;
+  const corrupted=Buffer.from(latest);corrupted[0]^=1;
+  await db.pool.query('UPDATE salesforce_connection SET ciphertext=$1',[corrupted]);
+  try {
+    await assert.rejects(connection.credentials(),/SALESFORCE_CONFIG_UNAVAILABLE/);
+  } finally {await db.pool.query('UPDATE salesforce_connection SET ciphertext=$1',[latest]);}
 });

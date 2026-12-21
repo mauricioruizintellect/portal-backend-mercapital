@@ -590,3 +590,22 @@ test('catálogo de activación: correo oficial y tipo de cuenta validados, sin f
   assert.ok(String(calls[0].url).includes('/activacion/cuentas'));
   await assert.rejects(source.resolve(['001000000000001AAA']),/SALESFORCE_UNAVAILABLE/);
 });
+
+test('transporte Salesforce conserva el origen asociado al token durante la rotación', async (t) => {
+  let settings = {origin:'https://first.my.salesforce.com',id:'first',secret:'fixture'};
+  const connection={credentials:async()=>settings};
+  const calls=[];
+  t.mock.method(global,'fetch',async (url,options)=>{
+    calls.push({url:String(url),options});
+    return asJson(options.method==='POST'?{access_token:'fixture-token'}:{accountId:'fixture'});
+  });
+  const transport=new SalesforceTransport(config,connection);
+  const authorization=await transport.authorize();
+  settings={origin:'https://second.my.salesforce.com',id:'second',secret:'second-fixture'};
+  await transport.apexGet(authorization,'/mercapital/v1/portafolio/resumen',{});
+  await transport.authorize();
+  assert.ok(calls[0].url.startsWith('https://first.my.salesforce.com/'));
+  assert.ok(calls[1].url.startsWith('https://first.my.salesforce.com/'));
+  assert.equal(calls[1].options.headers.Authorization,'Bearer fixture-token');
+  assert.ok(calls[2].url.startsWith('https://second.my.salesforce.com/'));
+});

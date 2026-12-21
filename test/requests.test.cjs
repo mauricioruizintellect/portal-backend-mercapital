@@ -102,7 +102,7 @@ test('servicio: POST Salesforce no se reintenta tras fallo de red', async (t) =>
     sf: { origin: 'https://fixture.my.salesforce.com' },
   });
   await assert.rejects(
-    transport.apexPost('temporary', '/mercapital/v1/servicio-cliente', {}),
+    transport.apexPost({origin:'https://fixture.my.salesforce.com',accessToken:'temporary'}, '/mercapital/v1/servicio-cliente', {}),
     /SALESFORCE_UNAVAILABLE/,
   );
   assert.equal(calls, 1);

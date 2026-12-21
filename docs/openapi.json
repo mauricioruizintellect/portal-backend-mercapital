@@ -2935,6 +2935,257 @@
           }
         ]
       }
+    },
+    "/admin/salesforce": {
+      "get": {
+        "operationId": "adminSalesforceStatus",
+        "summary": "Consultar configuración Salesforce",
+        "description": "Solo Admin. Nunca devuelve Consumer Key completo, Secret ni token OAuth.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación correcta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesforceConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Perfil no autorizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Configuración modificada o dominio real protegido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Configuración u OAuth no disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminSalesforceSave",
+        "summary": "Probar y guardar credenciales Salesforce",
+        "description": "Solo Admin. Valida My Domain, obtiene token OAuth antes de reemplazar la conexión, cifra credenciales y comprueba revisión. La identidad de la organización real se conserva.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación correcta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesforceConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Perfil no autorizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Configuración modificada o dominio real protegido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Configuración u OAuth no disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesforceConfigurationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/salesforce/test": {
+      "post": {
+        "operationId": "adminSalesforceTest",
+        "summary": "Probar conexión OAuth guardada",
+        "description": "Solo Admin. Solicita un token a Salesforce y lo descarta. No altera credenciales ni ejecuta consultas financieras.",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación correcta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesforceConnectionTest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Perfil no autorizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Configuración modificada o dominio real protegido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Configuración u OAuth no disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4293,6 +4544,118 @@
         "required": [
           "invitations",
           "nextBefore"
+        ]
+      },
+      "SalesforceConfiguration": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "real"
+            ]
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "database",
+              "environment",
+              "none"
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "nullable": true
+          },
+          "consumerKeyHint": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 4
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "provider",
+          "editable",
+          "configured",
+          "source",
+          "origin",
+          "consumerKeyHint",
+          "revision",
+          "verifiedAt"
+        ]
+      },
+      "SalesforceConfigurationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "URL HTTPS de My Domain, sin ruta ni parámetros."
+          },
+          "consumerKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "writeOnly": true
+          },
+          "consumerSecret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "writeOnly": true
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Revisión recibida en GET; null en la primera configuración."
+          }
+        },
+        "required": [
+          "origin",
+          "consumerKey",
+          "consumerSecret",
+          "revision"
+        ]
+      },
+      "SalesforceConnectionTest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "connected",
+          "checkedAt"
         ]
       }
     }

@@ -28,6 +28,28 @@ function origin(raw: string, production: boolean): string {
   return url.origin;
 }
 
+export interface SalesforceCredentials {
+  origin: string;
+  id: string;
+  secret: string;
+}
+
+export function salesforceOrigin(raw: string): string {
+  const url = new URL(raw.trim());
+  if (
+    url.protocol !== 'https:' ||
+    !url.hostname.endsWith('.my.salesforce.com') ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  )
+    throw new Error('SF_ORIGIN');
+  return url.origin;
+}
+
 @Injectable()
 export class Config {
   readonly mode = choice('NODE_ENV', ['development', 'test', 'production'] as const);
@@ -48,10 +70,15 @@ export class Config {
     this.mail === 'postmark'
       ? { token: required('POSTMARK_TOKEN'), from: required('MAIL_FROM') }
       : null;
-  readonly sf =
-    this.salesforce === 'real'
+  readonly sfConfigKey = process.env.SF_CONFIG_ENCRYPTION_KEY?.trim() || null;
+  readonly sf: SalesforceCredentials | null =
+    this.salesforce === 'real' &&
+    (!this.sfConfigKey ||
+      process.env.SF_ORIGIN ||
+      process.env.SF_CLIENT_ID ||
+      process.env.SF_CLIENT_SECRET)
       ? {
-          origin: origin(required('SF_ORIGIN'), true),
+          origin: salesforceOrigin(required('SF_ORIGIN')),
           id: required('SF_CLIENT_ID'),
           secret: required('SF_CLIENT_SECRET'),
         }
@@ -78,6 +105,9 @@ export class Config {
     if (this.production && (this.mail === 'mock' || this.salesforce === 'mock'))
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
-    if (this.sf && !this.sf.origin.endsWith('.my.salesforce.com')) throw new Error('SF_ORIGIN');
+    if (this.sfConfigKey && !/^[0-9a-f]{64}$/i.test(this.sfConfigKey))
+      throw new Error('SF_CONFIG_ENCRYPTION_KEY');
+    if (this.sfConfigKey && this.sfConfigKey.toLowerCase() === this.secret.toLowerCase())
+      throw new Error('SF_CONFIG_ENCRYPTION_KEY');
   }
 }
