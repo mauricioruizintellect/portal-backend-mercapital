@@ -29,6 +29,34 @@ curl --fail http://127.0.0.1:3000/api/v1/health
 
 En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un archivo privado de `.dev-mail/` con destinatario, propósito y valor. Abrir el mensaje de invitación localmente y usar su valor con `POST /auth/invitation/accept`. Después, usar `POST /auth/login` y verificar el código del siguiente mensaje. `DEMO-A` dispone de un corte y tres posiciones ficticias. Una cuenta autorizada sin corte devuelve 404. El contrato descargable de desarrollo se encuentra en `http://127.0.0.1:3000/api/v1/openapi.json`.
 
+## Backend en Docker (desarrollo local)
+
+El Dockerfile compila con Node.js 24.24.0 y usa un runtime sin privilegios. La imagen contiene la API compilada, las dependencias de producción, las migraciones SQL y las CLI operativas. Usa un proyecto Compose separado del arranque local anterior, con PostgreSQL 17 en una red interna y la API disponible únicamente en loopback. Los proveedores son ficticios en este entorno.
+
+Desde la raíz del backend:
+
+```sh
+node scripts/init-local.mjs
+docker compose -f compose.backend.yaml build backend
+docker compose -f compose.backend.yaml up -d --wait database
+docker compose -f compose.backend.yaml run --rm --no-deps migrate
+docker compose -f compose.backend.yaml up -d --wait backend
+curl --fail http://127.0.0.1:3000/api/v1/health
+```
+
+El inicializador genera una contraseña PostgreSQL hexadecimal; el Compose local la utiliza para construir la URI interna. Usa `BACKEND_HOST_PORT` para cambiar el puerto publicado si 3000 está ocupado. Las migraciones se ejecutan como tarea explícita antes de iniciar una revisión del backend. El entorno local utiliza el rol de prueba de PostgreSQL; en producción se separarán los roles de ejecución, migración y operación.
+
+Para invitar una identidad ficticia y consultar los mensajes generados por este entorno local:
+
+```sh
+docker compose -f compose.backend.yaml exec backend npm run admin -- invite demo@example.test DEMO-A
+docker compose -f compose.backend.yaml exec backend ls .dev-mail
+```
+
+Los mensajes de correo de prueba se guardan dentro del contenedor con permisos privados. Para detener los servicios conservando su base aislada, usa `docker compose -f compose.backend.yaml stop`.
+
+Para la futura producción se utilizará `DEPLOYMENT_TARGET=docker`, `DATABASE_URL` con host `database`, un origen web HTTPS y `TRUSTED_PROXY_IP` con la dirección exacta del proxy frontal. El Dockerfile deja los secretos para la configuración en tiempo de ejecución. Consulta [la guía de operación](ops/OPERACION.md).
+
 ## Componentes y dependencias
 
 | Componente | Función y decisión |

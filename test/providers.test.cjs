@@ -237,22 +237,84 @@ test('Postmark deshabilita tracking, usa fragmento temporal y controla rechazo',
     assert.equal(msg.TrackOpens, false);
   }
 });
-test('configuración de producción exige proveedores reales, HTTPS y BD local', () => {
-  Object.assign(process.env, {
+test('configuración de producción conserva loopback y limita Docker a la BD y al proxy autorizados', () => {
+  const values = {
     NODE_ENV: 'production',
-    MAIL_PROVIDER: 'mock',
-    SALESFORCE_PROVIDER: 'mock',
+    DEPLOYMENT_TARGET: 'host',
+    MAIL_PROVIDER: 'postmark',
+    POSTMARK_TOKEN: 'fixture',
+    MAIL_FROM: 'sender@example.test',
+    SALESFORCE_PROVIDER: 'real',
+    SF_ORIGIN: 'https://fixture.my.salesforce.com',
+    SF_CLIENT_ID: 'fixture',
+    SF_CLIENT_SECRET: 'fixture',
     WEB_ORIGINS: 'https://portal.example.test',
     DATABASE_URL: 'postgresql://app@127.0.0.1/db',
     OTP_SECRET: randomBytes(32).toString('hex'),
-  });
-  assert.throws(() => new Config(), /simulado/);
-  process.env.DATABASE_URL = 'postgresql://app@remote.example.test/db';
-  assert.throws(() => new Config(), /DATABASE_URL/);
-  process.env.WEB_ORIGINS = 'http://localhost';
-  assert.throws(() => new Config(), /Origen/);
-});
+    TRUSTED_PROXY_IP: '',
+  };
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, values);
+    assert.equal(new Config().listenHost, '127.0.0.1');
+    assert.equal(new Config().trustProxy, 'loopback');
 
+    process.env.MAIL_PROVIDER = 'mock';
+    assert.throws(() => new Config(), /simulado/);
+    process.env.MAIL_PROVIDER = 'postmark';
+    process.env.DATABASE_URL = 'postgresql://app@remote.example.test/db';
+    assert.throws(() => new Config(), /DATABASE_URL/);
+    process.env.DATABASE_URL = 'postgresql://app@database/db';
+    assert.throws(() => new Config(), /DATABASE_URL/);
+    process.env.DEPLOYMENT_TARGET = 'docker';
+    assert.throws(() => new Config(), /TRUSTED_PROXY_IP/);
+
+    process.env.TRUSTED_PROXY_IP = '172.30.0.10';
+    const config = new Config();
+    assert.equal(config.listenHost, '0.0.0.0');
+    assert.equal(config.trustProxy, '172.30.0.10');
+    const express = require('express')();
+    express.set('trust proxy', config.trustProxy);
+    const trusted = express.get('trust proxy fn');
+    assert.equal(trusted('172.30.0.10', 0), true);
+    assert.equal(trusted('172.30.0.11', 0), false);
+    assert.equal(trusted('127.0.0.1', 0), false);
+    for (const invalid of ['true', '172.30.0.0/24', 'loopback', '172.30.0.10,172.30.0.11']) {
+      process.env.TRUSTED_PROXY_IP = invalid;
+      assert.throws(() => new Config(), /TRUSTED_PROXY_IP/);
+    }
+    process.env.TRUSTED_PROXY_IP = '172.30.0.10';
+    for (const invalid of [
+      'postgresql://app@remote.example.test/db',
+      'postgresql://app@localhost/db',
+      'postgresql://app@database/db?options=unsafe',
+    ]) {
+      process.env.DATABASE_URL = invalid;
+      assert.throws(() => new Config(), /DATABASE_URL/);
+    }
+    process.env.DATABASE_URL = 'postgresql://app@database/db';
+    process.env.WEB_ORIGINS = 'http://localhost';
+    assert.throws(() => new Config(), /Origen/);
+
+    Object.assign(process.env, {
+      NODE_ENV: 'development',
+      MAIL_PROVIDER: 'mock',
+      SALESFORCE_PROVIDER: 'mock',
+      TRUSTED_PROXY_IP: '',
+    });
+    assert.equal(new Config().listenHost, '0.0.0.0');
+    assert.equal(new Config().trustProxy, false);
+    process.env.DEPLOYMENT_TARGET = 'unknown';
+    assert.throws(() => new Config(), /DEPLOYMENT_TARGET/);
+    delete process.env.DEPLOYMENT_TARGET;
+    assert.equal(new Config().listenHost, '127.0.0.1');
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
 test('PDF se transmite por chunks y se interrumpe al superar 8 MiB aun sin Content-Length', async () => {
   const { statementPdf, maxPdfBytes } = require('../dist/documents/pdf');
   const headers = { 'Content-Type': 'application/pdf' };

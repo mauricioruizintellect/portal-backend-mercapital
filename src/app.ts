@@ -195,7 +195,7 @@ export async function buildApp() {
     bodyParser: false,
   });
   const config = app.get(Config);
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
   app.use((req: Request, res: Response, next: NextFunction) => {
     const requestId = randomUUID();

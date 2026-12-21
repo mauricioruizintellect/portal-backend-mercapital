@@ -1,0 +1,12 @@
+# Incluir exclusivamente los archivos necesarios para construir la API.
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**
+!migrations/
+!migrations/**
+!docs/
+!docs/openapi.json

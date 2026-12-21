@@ -4,7 +4,8 @@ import { Config } from './config';
 async function main() {
   const app = await buildApp();
   app.enableShutdownHooks();
-  await app.listen(app.get(Config).port, '127.0.0.1');
+  const config = app.get(Config);
+  await app.listen(config.port, config.listenHost);
 }
 void main().catch(() => {
   console.error('{"event":"startup.failed"}');
