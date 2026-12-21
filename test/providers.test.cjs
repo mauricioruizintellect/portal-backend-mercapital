@@ -571,3 +571,22 @@ test('vencimientos: vacío, decimales largos y fallos de origen', async (t) => {
   salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
   await assert.rejects(api().maturities(account18), /PORTFOLIO_NO_DATA/);
 });
+
+test('catálogo de activación: correo oficial y tipo de cuenta validados, sin fallback real', async (t) => {
+  const { SalesforceActivationSource } = require('../dist/activation/catalog');
+  const rows = [
+    {accountId:'001000000000001AAA',name:'Persona',isPersonAccount:true,recordType:'PersonAccount',officialEmail:' A@EXAMPLE.TEST '},
+    {accountId:'001000000000002AAA',name:'Compañía',isPersonAccount:false,recordType:'Business',officialEmail:'b@example.test'},
+    {accountId:'001000000000003AAA',name:'Otro',isPersonAccount:false,recordType:'IndustriesBusiness',officialEmail:'c@example.test'},
+  ];
+  const calls = salesforce(t, () => asJson({accounts:rows,nextAfter:null}));
+  const source = new SalesforceActivationSource(new SalesforceTransport(config));
+  const page = await source.search("Persona");
+  assert.equal(page.accounts[0].email,'a@example.test');
+  assert.equal(page.accounts[0].type,'natural');
+  assert.equal(page.accounts[1].type,'juridica');
+  assert.equal(page.accounts[2].type,'unsupported');
+  assert.equal(page.accounts[2].email,null);
+  assert.ok(String(calls[0].url).includes('/activacion/cuentas'));
+  await assert.rejects(source.resolve(['001000000000001AAA']),/SALESFORCE_UNAVAILABLE/);
+});

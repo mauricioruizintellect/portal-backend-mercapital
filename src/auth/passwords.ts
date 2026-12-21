@@ -12,6 +12,7 @@ import { Mail } from '../mail/mail';
 import { digest, passwordOptions, token } from './credentials';
 import { Limits } from './limits';
 import { linkAccount } from '../authorization/links';
+import { ActivationCatalog } from '../activation/catalog';
 
 @Injectable()
 export class Passwords implements OnModuleInit, OnModuleDestroy {
@@ -21,6 +22,7 @@ export class Passwords implements OnModuleInit, OnModuleDestroy {
     private readonly db: Database,
     private readonly mail: Mail,
     private readonly limits: Limits,
+    private readonly catalog: ActivationCatalog,
   ) {}
   onModuleInit() {
     this.timer = setInterval(() => {
@@ -128,8 +130,45 @@ export class Passwords implements OnModuleInit, OnModuleDestroy {
     await audit(c, 'password.changed', user);
   }
 
+  private async redeemActivation(raw: string, password: string): Promise<boolean> {
+    const hash = digest(raw);
+    const found = await this.db.pool.query(
+      `SELECT id,user_id,account_id,account_type,email FROM client_invitations WHERE token_digest=$1 AND expires_at>clock_timestamp()
+       AND status IN ('sending','sent','unconfirmed')`,
+      [hash],
+    );
+    const invitation = found.rows[0];
+    if (!invitation) return false;
+    const account = (await this.catalog.resolve([invitation.account_id]))[0];
+    if (!account || account.email !== invitation.email || account.type !== invitation.account_type)
+      throw new UnauthorizedException();
+    await this.db.transaction(async (client) => {
+      const user = (
+        await client.query(
+          `SELECT id FROM users WHERE id=$1 AND active AND role='client' AND email=$2
+         AND password_hash IS NULL FOR UPDATE`,
+          [invitation.user_id, invitation.email],
+        )
+      ).rows[0];
+      if (!user) throw new UnauthorizedException();
+      const accepted = await client.query(
+        `UPDATE client_invitations SET status='accepted',token_digest=NULL,expires_at=NULL,
+         accepted_at=now(),updated_at=now()
+         WHERE id=$1 AND token_digest=$2 AND expires_at>clock_timestamp()
+         AND status IN ('sending','sent','unconfirmed') RETURNING account_id`,
+        [invitation.id, hash],
+      );
+      if (!accepted.rowCount) throw new UnauthorizedException();
+      await linkAccount(client, user.id, accepted.rows[0].account_id);
+      await this.replace(client, user.id, password);
+      await audit(client, 'activation.accepted', user.id);
+    });
+    return true;
+  }
+
   async redeem(raw: string, purpose: 'invite' | 'recover', password: string, ip: string) {
     await this.limits.check('redeem', 'ip', ip);
+    if (purpose === 'invite' && (await this.redeemActivation(raw, password))) return;
     await this.db.transaction(async (c) => {
       const found = await c.query(
         `SELECT u.id FROM users u JOIN password_tokens t ON t.user_id=u.id

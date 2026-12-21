@@ -1,0 +1,287 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { isEmail } from 'class-validator';
+import { Pool, PoolClient } from 'pg';
+import { Database } from '../database';
+import { digest } from '../auth/credentials';
+import { id18 } from '../salesforce/real';
+import { SalesforceTransport, unavailable } from '../salesforce/transport';
+
+export const accountIdPattern = /^001[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
+export type AccountType = 'natural' | 'juridica' | 'unsupported';
+export interface CatalogAccount {
+  accountId: string;
+  name: string;
+  type: AccountType;
+  email: string | null;
+}
+export interface CatalogPage {
+  accounts: CatalogAccount[];
+  nextAfter: string | null;
+}
+export abstract class ActivationSource {
+  abstract search(query: string, after?: string): Promise<CatalogPage>;
+  abstract resolve(ids: string[]): Promise<CatalogAccount[]>;
+}
+
+export function activationIds(ids: string[]) {
+  const normalized = ids
+    .map((id) => {
+      if (!accountIdPattern.test(id)) throw new BadRequestException();
+      return id18(id);
+    })
+    .sort();
+  if (
+    normalized.length < 1 ||
+    normalized.length > 50 ||
+    new Set(normalized).size !== normalized.length
+  )
+    throw new BadRequestException();
+  return normalized;
+}
+
+function normalizeEmail(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && isEmail(email) ? email : null;
+}
+
+function parseAccount(value: unknown): CatalogAccount {
+  if (!value || typeof value !== 'object') throw unavailable();
+  const row = value as Record<string, unknown>;
+  if (
+    typeof row.accountId !== 'string' ||
+    !accountIdPattern.test(row.accountId) ||
+    row.accountId.length !== 18 ||
+    typeof row.name !== 'string' ||
+    !row.name.trim() ||
+    row.name.length > 255 ||
+    typeof row.isPersonAccount !== 'boolean' ||
+    !(row.recordType === null || typeof row.recordType === 'string') ||
+    !(row.officialEmail === null || typeof row.officialEmail === 'string')
+  )
+    throw unavailable();
+  const type = row.isPersonAccount
+    ? 'natural'
+    : row.recordType === 'Business'
+      ? 'juridica'
+      : 'unsupported';
+  return {
+    accountId: row.accountId,
+    name: row.name,
+    type,
+    email: type === 'unsupported' ? null : normalizeEmail(row.officialEmail),
+  };
+}
+
+const path = '/mercapital/v1/activacion/cuentas';
+export class SalesforceActivationSource extends ActivationSource {
+  constructor(private readonly transport: SalesforceTransport) {
+    super();
+  }
+
+  private async load(params: Record<string, string>): Promise<CatalogPage> {
+    const body = await this.transport.apexGet(await this.transport.authorize(), path, params);
+    if (!Array.isArray(body.accounts) || body.accounts.length > 50) throw unavailable();
+    const accounts = body.accounts.map(parseAccount);
+    if (new Set(accounts.map((account) => account.accountId)).size !== accounts.length)
+      throw unavailable();
+    const nextAfter = body.nextAfter;
+    if (
+      nextAfter !== null &&
+      (typeof nextAfter !== 'string' ||
+        accounts.length !== 50 ||
+        nextAfter !== accounts.at(-1)?.accountId)
+    )
+      throw unavailable();
+    return { accounts, nextAfter: nextAfter as string | null };
+  }
+
+  async search(query: string, after?: string) {
+    return this.load({ q: query, ...(after ? { after } : {}) });
+  }
+
+  async resolve(ids: string[]) {
+    const page = await this.load({ ids: ids.join(',') });
+    if (
+      page.nextAfter !== null ||
+      page.accounts.some((account) => !ids.includes(account.accountId))
+    )
+      throw unavailable();
+    return page.accounts;
+  }
+}
+
+const fixtures: CatalogAccount[] = [
+  {
+    accountId: id18('001000000000001'),
+    name: 'Ana Cliente',
+    type: 'natural',
+    email: 'ana.cliente@example.test',
+  },
+  {
+    accountId: id18('001000000000002'),
+    name: 'Inversiones del Pacífico',
+    type: 'juridica',
+    email: 'empresa@example.test',
+  },
+  {
+    accountId: id18('001000000000003'),
+    name: 'Carlos Cliente',
+    type: 'natural',
+    email: 'carlos.cliente@example.test',
+  },
+  { accountId: id18('001000000000004'), name: 'Cuenta sin correo', type: 'natural', email: null },
+  {
+    accountId: id18('001000000000005'),
+    name: 'Cuenta con correo compartido A',
+    type: 'natural',
+    email: 'compartido@example.test',
+  },
+  {
+    accountId: id18('001000000000006'),
+    name: 'Cuenta con correo compartido B',
+    type: 'juridica',
+    email: 'compartido@example.test',
+  },
+  {
+    accountId: id18('001000000000007'),
+    name: 'Cuenta de tipo no habilitado',
+    type: 'unsupported',
+    email: null,
+  },
+];
+export class MockActivationSource extends ActivationSource {
+  async search(query: string, after?: string) {
+    const term = query.toLowerCase();
+    return {
+      accounts: fixtures.filter(
+        (account) =>
+          (!after || account.accountId > after) &&
+          [account.accountId, account.name, account.email ?? ''].some((value) =>
+            value.toLowerCase().includes(term),
+          ),
+      ),
+      nextAfter: null,
+    };
+  }
+  async resolve(ids: string[]) {
+    return fixtures.filter((account) => ids.includes(account.accountId));
+  }
+}
+
+export type Eligibility =
+  | 'eligible'
+  | 'not_found'
+  | 'unsupported_type'
+  | 'missing_email'
+  | 'duplicate_email'
+  | 'already_activated'
+  | 'pending_invitation'
+  | 'account_conflict'
+  | 'inactive_user'
+  | 'role_conflict';
+
+export interface ActivationRow extends CatalogAccount {
+  eligibility: Eligibility;
+}
+type LocalUser = {
+  email: string;
+  role: string;
+  active: boolean;
+  has_password: boolean;
+  account_id: string | null;
+  link_active: boolean | null;
+  reserved_account: string | null;
+};
+
+const pendingStates = "('pending','sending','sent','unconfirmed','blocked')";
+
+@Injectable()
+export class ActivationCatalog {
+  constructor(
+    private readonly source: ActivationSource,
+    private readonly db: Database,
+  ) {}
+
+  async check(
+    accounts: CatalogAccount[],
+    connection: Pool | PoolClient = this.db.pool,
+    selection = false,
+  ): Promise<ActivationRow[]> {
+    const emails = [
+      ...new Set(accounts.flatMap((account) => (account.email ? [account.email] : []))),
+    ];
+    const result = await connection.query<LocalUser>(
+      `SELECT u.email,u.role,u.active,u.password_hash IS NOT NULL AS has_password,
+         l.account_id,l.active AS link_active,i.account_id AS reserved_account
+       FROM users u LEFT JOIN account_links l ON l.user_id=u.id
+       LEFT JOIN client_invitations i ON i.user_id=u.id AND i.status IN ${pendingStates}
+       WHERE u.email=ANY($1::text[])`,
+      [emails],
+    );
+    return accounts.map((account) => {
+      const user = result.rows.find((row) => row.email === account.email);
+      let eligibility: Eligibility = 'eligible';
+      if (account.type === 'unsupported') eligibility = 'unsupported_type';
+      else if (!account.email) eligibility = 'missing_email';
+      else if (selection && accounts.filter((row) => row.email === account.email).length > 1)
+        eligibility = 'duplicate_email';
+      else if (user?.role === 'admin') eligibility = 'role_conflict';
+      else if (user && !user.active) eligibility = 'inactive_user';
+      else if (user?.reserved_account)
+        eligibility =
+          user.reserved_account === account.accountId ? 'pending_invitation' : 'account_conflict';
+      else if (user?.account_id)
+        eligibility =
+          !accountIdPattern.test(user.account_id) ||
+          id18(user.account_id) !== account.accountId ||
+          !user.link_active
+            ? 'account_conflict'
+            : user.has_password
+              ? 'already_activated'
+              : 'pending_invitation';
+      else if (user?.has_password) eligibility = 'account_conflict';
+      return { ...account, eligibility };
+    });
+  }
+
+  async search(query: string, after?: string) {
+    const page = await this.source.search(query.trim(), after);
+    return { accounts: await this.check(page.accounts), nextAfter: page.nextAfter };
+  }
+
+  async resolve(ids: string[]) {
+    const accounts = await this.source.resolve(ids);
+    return ids.map((id) => accounts.find((account) => account.accountId === id) ?? null);
+  }
+
+  async preview(ids: string[]) {
+    const resolved = await this.resolve(ids);
+    const checked = await this.check(
+      resolved.filter((row): row is CatalogAccount => row !== null),
+      this.db.pool,
+      true,
+    );
+    const rows: ActivationRow[] = ids.map(
+      (id) =>
+        checked.find((row) => row.accountId === id) ?? {
+          accountId: id,
+          name: 'Cuenta no disponible',
+          type: 'unsupported',
+          email: null,
+          eligibility: 'not_found',
+        },
+    );
+    return {
+      rows,
+      eligible: rows.every((row) => row.eligibility === 'eligible'),
+      fingerprint: this.fingerprint(rows),
+    };
+  }
+
+  fingerprint(accounts: CatalogAccount[]) {
+    return digest(
+      JSON.stringify(accounts.map((row) => [row.accountId, row.name, row.type, row.email])),
+    ).toString('hex');
+  }
+}

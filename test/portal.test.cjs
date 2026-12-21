@@ -728,3 +728,100 @@ test('CLI: alta Admin sin cuenta y vínculo Cliente sin reemplazos',async()=>{
   assert.equal((await db.pool.query('SELECT active FROM account_links WHERE user_id=(SELECT id FROM users WHERE email=$1)',[idEmail])).rows[0].active,false);
  }finally{await rm(folder,{recursive:true,force:true});}
 });
+
+test('activación administrativa: catálogo, conflictos, lote idempotente y vínculo al aceptar', async () => {
+  const { ClientInvitations } = require('../dist/activation/invitations');
+  const { ActivationSource } = require('../dist/activation/catalog');
+  const administrator = 'activation-admin@example.test';
+  await app.get(Passwords).inviteAdmin(administrator);
+  assert.equal((await post('invitation/accept',{ token: letter(administrator,'invite'), password })).status,204);
+  const adminTokens = await session(administrator);
+  const clientTokens = await session(await setup());
+  const adminHeaders = bearer(adminTokens.accessToken);
+  const call = (route, body, key) => fetch(base + '/admin' + route, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { ...adminHeaders, ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(key ? {'Idempotency-Key':key} : {}) },
+    ...(body === undefined ? {} : {body:JSON.stringify(body)}),
+  });
+  assert.equal((await fetch(base+'/admin/accounts',{ headers: bearer(clientTokens.accessToken) })).status,403);
+  assert.equal((await fetch(base+'/admin/accounts')).status,401);
+  const source = app.get(ActivationSource);
+  const data = await (await call('/accounts')).json();
+  const rows = data.accounts;
+  const ana = rows.find(row=>row.email==='ana.cliente@example.test');
+  const company = rows.find(row=>row.email==='empresa@example.test');
+  const missing = rows.find(row=>row.name==='Cuenta sin correo');
+  const shared = rows.filter(row=>row.email==='compartido@example.test');
+  assert.equal(missing.eligibility,'missing_email');
+  const conflicting = await (await call('/invitations/preview',{accountIds:shared.map(row=>row.accountId)})).json();
+  assert.equal(conflicting.eligible,false);
+  assert.ok(conflicting.rows.every(row=>row.eligibility==='duplicate_email'));
+  assert.equal((await call('/invitations',{accountIds:shared.map(row=>row.accountId),fingerprint:conflicting.fingerprint},randomUUID())).status,409);
+  assert.equal((await db.pool.query("SELECT count(*) FROM users WHERE email='compartido@example.test'")).rows[0].count,'0');
+
+  const selection = [ana.accountId,company.accountId];
+  const preview = await (await call('/invitations/preview',{accountIds:selection})).json();
+  assert.equal(preview.eligible,true);
+  const body = {accountIds:selection,fingerprint:preview.fingerprint};
+  assert.equal((await call('/invitations',{...body,email:'otro@example.test'},randomUUID())).status,400);
+  const key = randomUUID();
+  const first = await call('/invitations',body,key);
+  assert.equal(first.status,202);
+  const batch = await first.json();
+  const replay = await (await call('/invitations',body,key)).json();
+  assert.equal(replay.batchId,batch.batchId);
+  assert.equal(replay.invitations.length,2);
+  assert.equal((await call('/invitations',{...body,fingerprint:'0'.repeat(64)},key)).status,409);
+  assert.equal((await db.pool.query(
+    'SELECT count(*) FROM account_links l JOIN users u ON u.id=l.user_id WHERE u.email=ANY($1::text[])',
+    [[ana.email,company.email]],
+  )).rows[0].count,'0');
+
+  const invitations = app.get(ClientInvitations);
+  const wait = async (predicate) => {
+    for(let attempt=0;attempt<50;attempt++){
+      if(await predicate()) return;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.fail('No se completó el envío local');
+  };
+  await invitations.deliverNext();
+  await invitations.deliverNext();
+  await wait(()=>letter(ana.email,'invite')&&letter(company.email,'invite'));
+  const initialToken = letter(ana.email,'invite');
+  const resolveOriginal = source.resolve.bind(source);
+  source.resolve = async (ids) => (await resolveOriginal(ids)).map(row=>row.accountId===ana.accountId?{...row,email:'cambio@example.test'}:row);
+  try {
+    assert.equal((await post('invitation/accept',{token:initialToken,password})).status,401);
+  } finally { source.resolve = resolveOriginal; }
+  const result = await post('invitation/accept',{token:initialToken,password});
+  assert.equal(result.status,204);
+  assert.equal((await post('invitation/accept',{token:initialToken,password})).status,401);
+  const link = await db.pool.query('SELECT l.account_id FROM account_links l JOIN users u ON u.id=l.user_id WHERE u.email=$1',[ana.email]);
+  assert.equal(link.rows[0].account_id,ana.accountId);
+  const same = await (await call('/invitations/preview',{accountIds:[ana.accountId]})).json();
+  assert.equal(same.rows[0].eligibility,'already_activated');
+
+  const companyInvitation = batch.invitations.find(row=>row.email===company.email);
+  const oldToken = letter(company.email,'invite');
+  await wait(async()=> (await db.pool.query('SELECT status FROM client_invitations WHERE id=$1',[companyInvitation.id])).rows[0].status==='sent');
+  assert.equal((await call('/invitations/'+companyInvitation.id+'/resend',{})).status,204);
+  assert.equal((await post('invitation/accept',{token:oldToken,password})).status,401);
+  await invitations.deliverNext();
+  await wait(()=>letter(company.email,'invite')!==oldToken);
+  await wait(async()=> (await db.pool.query('SELECT status FROM client_invitations WHERE id=$1',[companyInvitation.id])).rows[0].status==='sent');
+  assert.equal((await call('/invitations/'+companyInvitation.id+'/cancel',{})).status,204);
+  assert.equal((await post('invitation/accept',{token:letter(company.email,'invite'),password})).status,401);
+  assert.equal((await db.pool.query('SELECT count(*) FROM account_links l JOIN users u ON u.id=l.user_id WHERE u.email=$1',[company.email])).rows[0].count,'0');
+  const status = await (await call('/invitations')).json();
+  assert.ok(status.invitations.some(row=>row.email===ana.email&&row.status==='accepted'));
+  assert.ok(status.invitations.some(row=>row.email===company.email&&row.status==='cancelled'));
+  assert.ok(status.invitations.every(row=>!('tokenDigest' in row)&&!('token_digest' in row)));
+
+  const candidates = await Promise.all(shared.map(row=>call('/invitations/preview',{accountIds:[row.accountId]}).then(r=>r.json())));
+  assert.ok(candidates.every(row=>row.eligible));
+  const raced = await Promise.all(candidates.map((row,index)=>call('/invitations',{
+    accountIds:[shared[index].accountId],fingerprint:row.fingerprint,
+  },randomUUID())));
+  assert.deepEqual(raced.map(row=>row.status).sort(),[202,409]);
+});

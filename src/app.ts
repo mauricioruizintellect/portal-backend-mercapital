@@ -51,6 +51,14 @@ import { Advisors } from './advisors/advisors';
 import { AdvisorOwnerSource } from './advisors/advisor';
 import { SalesforceAdvisorOwner } from './advisors/real';
 import { MockAdvisorOwner } from './advisors/mock';
+import { ActivationController } from './activation/controller';
+import {
+  ActivationCatalog,
+  ActivationSource,
+  MockActivationSource,
+  SalesforceActivationSource,
+} from './activation/catalog';
+import { ClientInvitations } from './activation/invitations';
 
 @Controller('health')
 class Health {
@@ -80,6 +88,7 @@ class ApiContract {
 
 @Module({
   controllers: [
+    ActivationController,
     AdvisorController,
     RequestsController,
     TransactionsController,
@@ -101,6 +110,14 @@ class ApiContract {
     SalesforceTransport,
     Submissions,
     Advisors,
+    ActivationCatalog,
+    ClientInvitations,
+    {
+      provide: ActivationSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockActivationSource() : new SalesforceActivationSource(t),
+    },
     {
       provide: Mail,
       inject: [Config],
@@ -153,6 +170,9 @@ const codes: Record<number, string> = {
 };
 const domainCodes = new Set([
   'ROLE_FORBIDDEN',
+  'ACTIVATION_CONFLICT',
+  'ACTIVATION_PREVIEW_CHANGED',
+  'INVITATION_STATE_CONFLICT',
   'ROLE_CONFLICT',
   'ACCOUNT_ALREADY_LINKED',
   'ACCOUNT_LINK_INACTIVE',

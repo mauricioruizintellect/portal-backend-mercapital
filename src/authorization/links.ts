@@ -12,6 +12,11 @@ export async function linkAccount(
   account: string,
   reactivate = false,
 ) {
+  const reserved = await c.query(
+    "SELECT 1 FROM client_invitations WHERE user_id=$1 AND status IN ('pending','sending','sent','unconfirmed','blocked')",
+    [user],
+  );
+  if (reserved.rowCount) throw new ConflictException('INVITATION_STATE_CONFLICT');
   const found = await c.query<{ account_id: string; active: boolean }>(
     'SELECT account_id,active FROM account_links WHERE user_id=$1 FOR UPDATE',
     [user],
