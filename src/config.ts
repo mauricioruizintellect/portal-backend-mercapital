@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { isIP } from 'node:net';
 
 function required(key: string): string {
   const value = process.env[key];
@@ -27,10 +28,36 @@ function origin(raw: string, production: boolean): string {
   return url.origin;
 }
 
+export interface SalesforceCredentials {
+  origin: string;
+  id: string;
+  secret: string;
+}
+
+export function salesforceOrigin(raw: string): string {
+  const url = new URL(raw.trim());
+  if (
+    url.protocol !== 'https:' ||
+    !url.hostname.endsWith('.my.salesforce.com') ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  )
+    throw new Error('SF_ORIGIN');
+  return url.origin;
+}
+
 @Injectable()
 export class Config {
   readonly mode = choice('NODE_ENV', ['development', 'test', 'production'] as const);
   readonly production = this.mode === 'production';
+  readonly deploymentTarget = process.env.DEPLOYMENT_TARGET ?? 'host';
+  readonly listenHost = this.deploymentTarget === 'docker' ? '0.0.0.0' : '127.0.0.1';
+  readonly trustProxy =
+    this.deploymentTarget === 'docker' ? process.env.TRUSTED_PROXY_IP?.trim() || false : 'loopback';
   readonly database = required('DATABASE_URL');
   readonly secret = required('OTP_SECRET');
   readonly origins = required('WEB_ORIGINS')
@@ -43,28 +70,44 @@ export class Config {
     this.mail === 'postmark'
       ? { token: required('POSTMARK_TOKEN'), from: required('MAIL_FROM') }
       : null;
-  readonly sf =
-    this.salesforce === 'real'
+  readonly sfConfigKey = process.env.SF_CONFIG_ENCRYPTION_KEY?.trim() || null;
+  readonly sf: SalesforceCredentials | null =
+    this.salesforce === 'real' &&
+    (!this.sfConfigKey ||
+      process.env.SF_ORIGIN ||
+      process.env.SF_CLIENT_ID ||
+      process.env.SF_CLIENT_SECRET)
       ? {
-          origin: origin(required('SF_ORIGIN'), true),
+          origin: salesforceOrigin(required('SF_ORIGIN')),
           id: required('SF_CLIENT_ID'),
           secret: required('SF_CLIENT_SECRET'),
         }
       : null;
 
   constructor() {
+    if (!['host', 'docker'].includes(this.deploymentTarget)) throw new Error('DEPLOYMENT_TARGET');
     const url = new URL(this.database);
+    const databaseHosts =
+      this.deploymentTarget === 'docker' ? ['database'] : ['localhost', '127.0.0.1', '[::1]'];
     if (
       !['postgres:', 'postgresql:'].includes(url.protocol) ||
-      (this.production &&
-        (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.search))
+      (this.production && (!databaseHosts.includes(url.hostname) || url.search || url.hash))
     )
       throw new Error('DATABASE_URL');
+    // Solo la IP del Nginx frontal puede aportar cabeceras de proxy en Docker.
+    if (
+      this.deploymentTarget === 'docker' &&
+      (this.trustProxy === false ? this.production : !isIP(this.trustProxy))
+    )
+      throw new Error('TRUSTED_PROXY_IP');
     if (!/^[0-9a-f]{64}$/i.test(this.secret)) throw new Error('OTP_SECRET');
     if (!Number.isInteger(this.port) || this.port < 1 || this.port > 65535) throw new Error('PORT');
     if (this.production && (this.mail === 'mock' || this.salesforce === 'mock'))
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
-    if (this.sf && !this.sf.origin.endsWith('.my.salesforce.com')) throw new Error('SF_ORIGIN');
+    if (this.sfConfigKey && !/^[0-9a-f]{64}$/i.test(this.sfConfigKey))
+      throw new Error('SF_CONFIG_ENCRYPTION_KEY');
+    if (this.sfConfigKey && this.sfConfigKey.toLowerCase() === this.secret.toLowerCase())
+      throw new Error('SF_CONFIG_ENCRYPTION_KEY');
   }
 }

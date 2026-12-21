@@ -1,0 +1,63 @@
+# Entorno local independiente del Compose original. Proveedores ficticios.
+name: mercapital-backend-local
+
+x-database-url: &database-url "postgresql://portal:${POSTGRES_PASSWORD:?ejecuta scripts/init-local.mjs}@database:5432/portal"
+x-backend-image: &backend-image mercapital-backend:local
+
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_DB: portal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ejecuta scripts/init-local.mjs}
+    volumes:
+      - portal-data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d portal"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backend:
+    image: *backend-image
+    build:
+      context: .
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: *database-url
+      OTP_SECRET: ${OTP_SECRET:?ejecuta scripts/init-local.mjs}
+      SF_CONFIG_ENCRYPTION_KEY: ${SF_CONFIG_ENCRYPTION_KEY:-}
+      WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:5173}
+      MAIL_PROVIDER: mock
+      SALESFORCE_PROVIDER: mock
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-3000}:3000"
+    networks: [web, data]
+    depends_on:
+      database:
+        condition: service_healthy
+    init: true
+
+  migrate:
+    image: *backend-image
+    pull_policy: never
+    profiles: [tools]
+    environment:
+      DATABASE_URL: *database-url
+    command: ["npm", "run", "migrate"]
+    healthcheck:
+      disable: true
+    networks: [data]
+    depends_on:
+      database:
+        condition: service_healthy
+
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  portal-data:

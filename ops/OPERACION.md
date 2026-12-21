@@ -20,11 +20,11 @@ La prueba requiere `TEST_DATABASE_URL` apuntando a una base local dedicada al de
 
 - Crear usuario de sistema `mercapital` sin shell interactivo. El operador controla los releases bajo `/opt/mercapital/releases/<revision>` y el enlace `/opt/mercapital/current`. Conceder al servicio lectura y ejecución. Reservar la escritura del release y la administración de usuarios para el operador.
 - Guardar variables en `/etc/mercapital/api.env`, propiedad de root con modo 0600, para que systemd las cargue. Usar `NODE_ENV=production`, `PORT=3000`, `MAIL_PROVIDER=postmark`, `SALESFORCE_PROVIDER=real` y completar los valores del documento de pendientes. Para la CLI interactiva usar una identidad de operador y un archivo de entorno independiente. Evitar credenciales en argumentos de shell, logs o historial.
-- PostgreSQL debe escuchar en `127.0.0.1`. Restringir `pg_hba.conf` a la base y los roles locales con `scram-sha-256`. Mantener TCP 5432 inaccesible en la red y reservar acceso administrativo local. En producción el validador exige una URI local sin parámetros de conexión adicionales.
+- PostgreSQL debe escuchar en `127.0.0.1`. Restringir `pg_hba.conf` a la base y los roles locales con `scram-sha-256`. Mantener TCP 5432 inaccesible en la red y reservar acceso administrativo local. En modo host, el validador de producción exige una URI local sin parámetros de conexión adicionales.
 - Usar un rol propietario de migraciones y un rol de aplicación con LOGIN, sin privilegios DDL, superusuario ni creación de bases. El runtime requiere lectura de usuarios y actualización de `password_hash`, lectura de los enlaces y DML en desafíos, contraseñas temporales, cola, sesiones, refresh, límites y reservas idempotentes. Para auditoría, conceder INSERT y los permisos de secuencia necesarios. La CLI administrativa requiere adicionalmente alta de usuario, actualización de estado y edición de enlaces. Conservar esas facultades en el rol de operador. Mi Asesor requiere SELECT sobre advisors para runtime; la CLI de asesores requiere INSERT/UPDATE sobre advisors e INSERT sobre audit_events. Las fotos se almacenan en PostgreSQL y quedan incluidas en sus respaldos.
 - Aplicar las migraciones explícitamente desde el release con las credenciales del propietario. Ejemplo para el operador: `node --env-file=/etc/mercapital/migrate.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up`. El servicio comprueba el esquema al iniciar.
 - Instalar y revisar la unidad [mercapital.service](mercapital.service). Confirmar la ruta de Node en ExecStart. Validar la unidad con `systemd-analyze verify`. Activar en la ventana de despliegue autorizada. El proceso escucha en `127.0.0.1` y systemd lo reinicia al fallar.
-- Adaptar [nginx.conf](nginx.conf), certificados y nombre del host. Validar con `nginx -t`. Nginx termina TLS y sobrescribe X-Forwarded-For con la dirección del par. La aplicación confía exclusivamente en proxies loopback. Si se añade otro proxy, revisar primero la cadena de confianza y los límites por IP. Restringir el acceso a otras cuentas de sistema locales.
+- Adaptar [nginx.conf](nginx.conf), certificados y nombre del host. Validar con `nginx -t`. Nginx termina TLS y sobrescribe X-Forwarded-For con la dirección del par. En modo host, la aplicación confía exclusivamente en proxies loopback. Si se añade otro proxy, revisar primero la cadena de confianza y los límites por IP. Restringir el acceso a otras cuentas de sistema locales.
 - Verificar `GET /api/v1/health` por loopback y HTTPS. Validar rechazo de una sesión revocada y acceso denegado a la especificación en producción. Para volver a un release anterior, confirmar primero su compatibilidad con el esquema vigente. Conservar las migraciones aplicadas.
 
 ## Límites y supervisión
@@ -60,3 +60,26 @@ Aplicar la migración advisors antes de iniciar esta versión. Mantener el catá
 ## Perfiles y cuenta única — parte 1
 
 Antes de iniciar esta versión, aplicar `1797379201000_profiles_single_account.sql` con el rol de migraciones. Revisar usuarios con varias filas en account_links, incluso inactivas: la migración no los resuelve automáticamente. Todos los existentes pasan a Cliente. La identidad de operador de sistema puede invitar al primer Admin mediante `invite-admin`, sin cuenta ni contraseña predeterminada; no usar usuarios reales en pruebas. La CLI requiere lectura de role y los permisos administrativos previos; el runtime requiere lectura de users.role. Los triggers de vínculos/perfiles necesitan acceso a users, account_links, sesiones y desafíos según sus operaciones y se ejecutan con los permisos del invocador. Conservar control de escritura de users.role en el rol de operación, no agregarlo a los privilegios de la aplicación. Consultar [ficha de implementación](../docs/desarrollos/2026-12-16-activacion-parte1-perfiles.md).
+
+## Preparación del backend en Docker
+
+La imagen multietapa utiliza Node.js 24.24.0 sobre Debian Bookworm, incluye Argon2, migraciones y las CLI operativas y ejecuta la API con el usuario `node`. El contexto de construcción permite exclusivamente los archivos necesarios. El arranque normal comprueba el esquema de PostgreSQL; la migración se ejecuta como comando independiente desde la misma imagen.
+
+| Variable | Modo host (por defecto) | Modo Docker |
+| --- | --- | --- |
+| `DEPLOYMENT_TARGET` | `host` | `docker` |
+| Dirección de escucha | `127.0.0.1` | `0.0.0.0` dentro del contenedor |
+| Host de la BD en producción | Loopback | `database` |
+| `TRUSTED_PROXY_IP` | Confianza en loopback | IP exacta del Nginx frontal, obligatoria en producción |
+
+El futuro Compose de producción deberá dar al frontend una IP estable en la red web y configurarla en `TRUSTED_PROXY_IP`. El Nginx del host sobrescribe X-Forwarded-For, X-Forwarded-Proto y X-Forwarded-Host; el Nginx frontend conserva esos valores saneados al enviar al backend. Validar que el backend recibe la IP del cliente y rechaza la suplantación de cabeceras desde orígenes no autorizados. PostgreSQL permanecerá en una red de datos interna junto al backend. La red web dará al backend conectividad saliente hacia Salesforce y Postmark.
+
+Ejecutar las migraciones desde la imagen que corresponde al release usando un rol propietario de migraciones y su propia URI. El runtime recibe únicamente las credenciales de aplicación, los secretos de OTP y los proveedores reales. Mantener un volumen externo estable y realizar una comprobación de respaldo, esquema y healthcheck antes de activar el release. El Compose local independiente se describe en el README; el Compose de producción, las credenciales y la distribución mediante GHCR forman parte de una etapa posterior.
+
+## Activación de clientes por lotes
+
+Para la revisión del panel Admin, aplicar la migración de activación antes de iniciar la API y actualizar los permisos de los roles conforme a la [ficha de entrega](../docs/desarrollos/2026-12-21-activacion-panel-admin.md). Una instancia del worker del backend procesa la cola transaccional; la selección con bloqueo y el identificador de despacho evitan que varios procesos reclamen la misma tarea. Revisar envíos bloqueados o sin confirmación desde el panel. El wrapper Salesforce de catálogo requiere despliegue y validación UAT por el propietario antes de habilitar invitaciones reales.
+
+## Credenciales Salesforce administradas por el portal
+
+Aplicar la migración de configuración y conceder SELECT/INSERT/UPDATE sobre salesforce_connection al rol runtime. Provisionar `SF_CONFIG_ENCRYPTION_KEY` en el archivo privado del servicio, independiente de OTP_SECRET, y custodiarla fuera de los respaldos de PostgreSQL. Su pérdida impide descifrar las credenciales guardadas. Consultar [la ficha de configuración](../docs/desarrollos/2026-12-21-configuracion-salesforce-admin.md).

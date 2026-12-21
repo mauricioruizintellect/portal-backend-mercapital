@@ -237,22 +237,84 @@ test('Postmark deshabilita tracking, usa fragmento temporal y controla rechazo',
     assert.equal(msg.TrackOpens, false);
   }
 });
-test('configuración de producción exige proveedores reales, HTTPS y BD local', () => {
-  Object.assign(process.env, {
+test('configuración de producción conserva loopback y limita Docker a la BD y al proxy autorizados', () => {
+  const values = {
     NODE_ENV: 'production',
-    MAIL_PROVIDER: 'mock',
-    SALESFORCE_PROVIDER: 'mock',
+    DEPLOYMENT_TARGET: 'host',
+    MAIL_PROVIDER: 'postmark',
+    POSTMARK_TOKEN: 'fixture',
+    MAIL_FROM: 'sender@example.test',
+    SALESFORCE_PROVIDER: 'real',
+    SF_ORIGIN: 'https://fixture.my.salesforce.com',
+    SF_CLIENT_ID: 'fixture',
+    SF_CLIENT_SECRET: 'fixture',
     WEB_ORIGINS: 'https://portal.example.test',
     DATABASE_URL: 'postgresql://app@127.0.0.1/db',
     OTP_SECRET: randomBytes(32).toString('hex'),
-  });
-  assert.throws(() => new Config(), /simulado/);
-  process.env.DATABASE_URL = 'postgresql://app@remote.example.test/db';
-  assert.throws(() => new Config(), /DATABASE_URL/);
-  process.env.WEB_ORIGINS = 'http://localhost';
-  assert.throws(() => new Config(), /Origen/);
-});
+    TRUSTED_PROXY_IP: '',
+  };
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, values);
+    assert.equal(new Config().listenHost, '127.0.0.1');
+    assert.equal(new Config().trustProxy, 'loopback');
 
+    process.env.MAIL_PROVIDER = 'mock';
+    assert.throws(() => new Config(), /simulado/);
+    process.env.MAIL_PROVIDER = 'postmark';
+    process.env.DATABASE_URL = 'postgresql://app@remote.example.test/db';
+    assert.throws(() => new Config(), /DATABASE_URL/);
+    process.env.DATABASE_URL = 'postgresql://app@database/db';
+    assert.throws(() => new Config(), /DATABASE_URL/);
+    process.env.DEPLOYMENT_TARGET = 'docker';
+    assert.throws(() => new Config(), /TRUSTED_PROXY_IP/);
+
+    process.env.TRUSTED_PROXY_IP = '172.30.0.10';
+    const config = new Config();
+    assert.equal(config.listenHost, '0.0.0.0');
+    assert.equal(config.trustProxy, '172.30.0.10');
+    const express = require('express')();
+    express.set('trust proxy', config.trustProxy);
+    const trusted = express.get('trust proxy fn');
+    assert.equal(trusted('172.30.0.10', 0), true);
+    assert.equal(trusted('172.30.0.11', 0), false);
+    assert.equal(trusted('127.0.0.1', 0), false);
+    for (const invalid of ['true', '172.30.0.0/24', 'loopback', '172.30.0.10,172.30.0.11']) {
+      process.env.TRUSTED_PROXY_IP = invalid;
+      assert.throws(() => new Config(), /TRUSTED_PROXY_IP/);
+    }
+    process.env.TRUSTED_PROXY_IP = '172.30.0.10';
+    for (const invalid of [
+      'postgresql://app@remote.example.test/db',
+      'postgresql://app@localhost/db',
+      'postgresql://app@database/db?options=unsafe',
+    ]) {
+      process.env.DATABASE_URL = invalid;
+      assert.throws(() => new Config(), /DATABASE_URL/);
+    }
+    process.env.DATABASE_URL = 'postgresql://app@database/db';
+    process.env.WEB_ORIGINS = 'http://localhost';
+    assert.throws(() => new Config(), /Origen/);
+
+    Object.assign(process.env, {
+      NODE_ENV: 'development',
+      MAIL_PROVIDER: 'mock',
+      SALESFORCE_PROVIDER: 'mock',
+      TRUSTED_PROXY_IP: '',
+    });
+    assert.equal(new Config().listenHost, '0.0.0.0');
+    assert.equal(new Config().trustProxy, false);
+    process.env.DEPLOYMENT_TARGET = 'unknown';
+    assert.throws(() => new Config(), /DEPLOYMENT_TARGET/);
+    delete process.env.DEPLOYMENT_TARGET;
+    assert.equal(new Config().listenHost, '127.0.0.1');
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
 test('PDF se transmite por chunks y se interrumpe al superar 8 MiB aun sin Content-Length', async () => {
   const { statementPdf, maxPdfBytes } = require('../dist/documents/pdf');
   const headers = { 'Content-Type': 'application/pdf' };
@@ -508,4 +570,42 @@ test('vencimientos: vacío, decimales largos y fallos de origen', async (t) => {
   }
   salesforce(t, () => asJson({ code: 'PORTFOLIO_NO_DATA' }, 404));
   await assert.rejects(api().maturities(account18), /PORTFOLIO_NO_DATA/);
+});
+
+test('catálogo de activación: correo oficial y tipo de cuenta validados, sin fallback real', async (t) => {
+  const { SalesforceActivationSource } = require('../dist/activation/catalog');
+  const rows = [
+    {accountId:'001000000000001AAA',name:'Persona',isPersonAccount:true,recordType:'PersonAccount',officialEmail:' A@EXAMPLE.TEST '},
+    {accountId:'001000000000002AAA',name:'Compañía',isPersonAccount:false,recordType:'Business',officialEmail:'b@example.test'},
+    {accountId:'001000000000003AAA',name:'Otro',isPersonAccount:false,recordType:'IndustriesBusiness',officialEmail:'c@example.test'},
+  ];
+  const calls = salesforce(t, () => asJson({accounts:rows,nextAfter:null}));
+  const source = new SalesforceActivationSource(new SalesforceTransport(config));
+  const page = await source.search("Persona");
+  assert.equal(page.accounts[0].email,'a@example.test');
+  assert.equal(page.accounts[0].type,'natural');
+  assert.equal(page.accounts[1].type,'juridica');
+  assert.equal(page.accounts[2].type,'unsupported');
+  assert.equal(page.accounts[2].email,null);
+  assert.ok(String(calls[0].url).includes('/activacion/cuentas'));
+  await assert.rejects(source.resolve(['001000000000001AAA']),/SALESFORCE_UNAVAILABLE/);
+});
+
+test('transporte Salesforce conserva el origen asociado al token durante la rotación', async (t) => {
+  let settings = {origin:'https://first.my.salesforce.com',id:'first',secret:'fixture'};
+  const connection={credentials:async()=>settings};
+  const calls=[];
+  t.mock.method(global,'fetch',async (url,options)=>{
+    calls.push({url:String(url),options});
+    return asJson(options.method==='POST'?{access_token:'fixture-token'}:{accountId:'fixture'});
+  });
+  const transport=new SalesforceTransport(config,connection);
+  const authorization=await transport.authorize();
+  settings={origin:'https://second.my.salesforce.com',id:'second',secret:'second-fixture'};
+  await transport.apexGet(authorization,'/mercapital/v1/portafolio/resumen',{});
+  await transport.authorize();
+  assert.ok(calls[0].url.startsWith('https://first.my.salesforce.com/'));
+  assert.ok(calls[1].url.startsWith('https://first.my.salesforce.com/'));
+  assert.equal(calls[1].options.headers.Authorization,'Bearer fixture-token');
+  assert.ok(calls[2].url.startsWith('https://second.my.salesforce.com/'));
 });

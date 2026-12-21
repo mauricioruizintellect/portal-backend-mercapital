@@ -33,6 +33,8 @@ import { PortfolioSource } from './portfolio/portfolio';
 import { MockPortfolio } from './salesforce/mock';
 import { SalesforcePortfolio } from './salesforce/real';
 import { SalesforceTransport } from './salesforce/transport';
+import { SalesforceConnection } from './salesforce/connection';
+import { SalesforceConfigurationController } from './salesforce/configuration.controller';
 import { StatementsController } from './documents/controller';
 import { StatementSource } from './documents/statements';
 import { MockStatements } from './documents/mock';
@@ -51,6 +53,14 @@ import { Advisors } from './advisors/advisors';
 import { AdvisorOwnerSource } from './advisors/advisor';
 import { SalesforceAdvisorOwner } from './advisors/real';
 import { MockAdvisorOwner } from './advisors/mock';
+import { ActivationController } from './activation/controller';
+import {
+  ActivationCatalog,
+  ActivationSource,
+  MockActivationSource,
+  SalesforceActivationSource,
+} from './activation/catalog';
+import { ClientInvitations } from './activation/invitations';
 
 @Controller('health')
 class Health {
@@ -80,6 +90,8 @@ class ApiContract {
 
 @Module({
   controllers: [
+    ActivationController,
+    SalesforceConfigurationController,
     AdvisorController,
     RequestsController,
     TransactionsController,
@@ -99,8 +111,17 @@ class ApiContract {
     Passwords,
     Accounts,
     SalesforceTransport,
+    SalesforceConnection,
     Submissions,
     Advisors,
+    ActivationCatalog,
+    ClientInvitations,
+    {
+      provide: ActivationSource,
+      inject: [Config, SalesforceTransport],
+      useFactory: (c: Config, t: SalesforceTransport) =>
+        c.salesforce === 'mock' ? new MockActivationSource() : new SalesforceActivationSource(t),
+    },
     {
       provide: Mail,
       inject: [Config],
@@ -153,6 +174,9 @@ const codes: Record<number, string> = {
 };
 const domainCodes = new Set([
   'ROLE_FORBIDDEN',
+  'ACTIVATION_CONFLICT',
+  'ACTIVATION_PREVIEW_CHANGED',
+  'INVITATION_STATE_CONFLICT',
   'ROLE_CONFLICT',
   'ACCOUNT_ALREADY_LINKED',
   'ACCOUNT_LINK_INACTIVE',
@@ -166,6 +190,11 @@ const domainCodes = new Set([
   'ACCOUNT_FORBIDDEN',
   'PORTFOLIO_NO_DATA',
   'SALESFORCE_UNAVAILABLE',
+  'SALESFORCE_CONFIG_UNAVAILABLE',
+  'SALESFORCE_NOT_CONFIGURED',
+  'SALESFORCE_INVALID_ORIGIN',
+  'SALESFORCE_CONFIG_CHANGED',
+  'SALESFORCE_ORIGIN_LOCKED',
   'MAIL_UNAVAILABLE',
   'RATE_LIMIT',
   'IDEMPOTENCY_CONFLICT',
@@ -195,7 +224,7 @@ export async function buildApp() {
     bodyParser: false,
   });
   const config = app.get(Config);
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
   app.use((req: Request, res: Response, next: NextFunction) => {
     const requestId = randomUUID();

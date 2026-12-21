@@ -29,3 +29,7 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Análisis de activación administrativa](2026-12-16-analisis-activacion-usuarios.md): perfiles Admin/Cliente, selección múltiple administrativa e invitación por cuenta con email PN/PJ. Fase 1 limita cada usuario local a una sola cuenta; correos compartidos entre cuentas se bloquean para revisión. Incluye histórico de login para auditoría con consulta exclusiva de Admin. Gestión multiempresa y política de retención pendientes de definición. Diseño acordado; perfiles y cuenta única implementados en la parte 1, con lotes e histórico ampliado pendientes.
 
 [Activación parte 1: perfiles y cuenta única](2026-12-16-activacion-parte1-perfiles.md): Admin/Cliente, auth/me y bootstrap Admin por CLI, con 69 pruebas backend aprobadas. Migración compartida, histórico ampliado y lotes pendientes.
+
+[Activación parte 2: panel administrativo](2026-12-21-activacion-panel-admin.md): catálogo PN/PJ, selección y previsualización, invitaciones idempotentes y cuenta vinculada al aceptar. Wrapper Salesforce de lectura pendiente de validación y despliegue autorizado en UAT.
+
+[Configuración Salesforce desde Admin](2026-12-21-configuracion-salesforce-admin.md): credenciales cifradas, prueba OAuth antes de guardar y renovación efectiva de la conexión en el proveedor real.
