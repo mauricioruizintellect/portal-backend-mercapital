@@ -28,6 +28,11 @@ function origin(raw: string, production: boolean): string {
   return url.origin;
 }
 
+export interface PostmarkCredentials {
+  token: string;
+  from: string;
+}
+
 export interface SalesforceCredentials {
   origin: string;
   id: string;
@@ -69,8 +74,13 @@ export class Config {
   readonly salesforceAdmin = process.env.SALESFORCE_ADMIN_PROVIDER
     ? choice('SALESFORCE_ADMIN_PROVIDER', ['mock', 'real'] as const)
     : this.salesforce;
-  readonly postmark =
-    this.mail === 'postmark'
+  readonly mailConfigKey = process.env.MAIL_CONFIG_ENCRYPTION_KEY?.trim() || null;
+  readonly postmark: PostmarkCredentials | null =
+    (this.mail === 'postmark' &&
+      (!this.mailConfigKey ||
+        process.env.POSTMARK_TOKEN?.trim() ||
+        process.env.MAIL_FROM?.trim())) ||
+    (process.env.POSTMARK_TOKEN?.trim() && process.env.MAIL_FROM?.trim())
       ? { token: required('POSTMARK_TOKEN'), from: required('MAIL_FROM') }
       : null;
   readonly sfConfigKey = process.env.SF_CONFIG_ENCRYPTION_KEY?.trim() || null;
@@ -111,6 +121,14 @@ export class Config {
     )
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
+    if (
+      this.mailConfigKey &&
+      (!/^[0-9a-f]{64}$/i.test(this.mailConfigKey) ||
+        [this.secret, this.sfConfigKey].some(
+          (key) => key?.toLowerCase() === this.mailConfigKey?.toLowerCase(),
+        ))
+    )
+      throw new Error('MAIL_CONFIG_ENCRYPTION_KEY');
     if (this.sfConfigKey && !/^[0-9a-f]{64}$/i.test(this.sfConfigKey))
       throw new Error('SF_CONFIG_ENCRYPTION_KEY');
     if (this.sfConfigKey && this.sfConfigKey.toLowerCase() === this.secret.toLowerCase())

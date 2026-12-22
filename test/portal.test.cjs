@@ -38,6 +38,7 @@ before(async () => {
     NODE_ENV: 'test',
     OTP_SECRET: randomBytes(32).toString('hex'),
     SF_CONFIG_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+    MAIL_CONFIG_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     WEB_ORIGINS: origin,
     MAIL_PROVIDER: 'mock',
     SALESFORCE_PROVIDER: 'mock',
@@ -979,4 +980,73 @@ test('directorio administrativo de asesores: ficha local, foto y permisos', asyn
   assert.equal(retained.profile.hasPhoto,true);
   assert.equal((await call(path+'/photo',{base64:null})).status,204);
   assert.equal((await call(photoPath)).status,404);
+});
+
+test('Postmark administrativo: configuración cifrada, modo de envío y prueba explícita', async (t) => {
+  const { PostmarkApi } = require('../dist/mail/postmark-api');
+  const { PostmarkConnection } = require('../dist/mail/connection');
+  const { ConfiguredMail } = require('../dist/mail/mail');
+  const { Config } = require('../dist/config');
+  const { ServiceUnavailableException } = require('@nestjs/common');
+  const email='mail-admin@example.test';
+  await app.get(Passwords).inviteAdmin(email);
+  assert.equal((await post('invitation/accept',{token:letter(email,'invite'),password})).status,204);
+  const adminTokens=await session(email),clientTokens=await session(await setup());
+  const root=base+'/admin/postmark';
+  const call=(path='',body,headers=bearer(adminTokens.accessToken))=>fetch(root+path,{
+    method:body===undefined?'GET':'POST',
+    headers:{...headers,...(body===undefined?{}:{'content-type':'application/json'})},
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  });
+  assert.equal((await call('',undefined,{})).status,401);
+  assert.equal((await call('',undefined,bearer(clientTokens.accessToken))).status,403);
+  const api=app.get(PostmarkApi), connection=app.get(PostmarkConnection);
+  const verified=[], sent=[];
+  t.mock.method(api,'verify',async token=>{
+    verified.push(token);
+    if(token==='invalid')throw new ServiceUnavailableException('MAIL_UNAVAILABLE');
+  });
+  t.mock.method(api,'send',async (settings,to,subject,text)=>{sent.push({settings,to,subject,text});});
+  const input={sender:'sender@example.test',serverToken:'postmark-fixture-secret',enabled:false,revision:null};
+  assert.equal((await call('',input,bearer(clientTokens.accessToken))).status,403);
+  const saved=await call('',input);
+  assert.equal(saved.status,200);
+  const status=await saved.json();
+  assert.equal(status.provider,'mock');
+  assert.equal(status.configured,true);
+  assert.ok(!JSON.stringify(status).includes(input.serverToken));
+  assert.equal(await connection.deliveryCredentials(),null);
+  assert.equal(sent.length,0);
+  const encrypted=(await db.pool.query('SELECT ciphertext,iv,auth_tag FROM postmark_connection')).rows[0];
+  assert.ok(!encrypted.ciphertext.includes(Buffer.from(input.serverToken)));
+  assert.equal(encrypted.iv.length,12);
+  assert.equal(encrypted.auth_tag.length,16);
+
+  assert.equal((await call('/test',{recipient:'recipient@example.test'},bearer(clientTokens.accessToken))).status,403);
+  assert.equal((await call('/test',{recipient:'recipient@example.test'})).status,200);
+  assert.equal(sent[0].to,'recipient@example.test');
+  assert.equal(sent[0].settings.from,input.sender);
+  assert.equal(sent[0].settings.token,input.serverToken);
+  const active=await call('',{sender:input.sender,enabled:true,revision:status.revision});
+  assert.equal(active.status,200);
+  const activeStatus=await active.json();
+  assert.equal(activeStatus.provider,'postmark');
+  assert.deepEqual(await connection.deliveryCredentials(),{from:input.sender,token:input.serverToken});
+  await new ConfiguredMail(app.get(Config),connection,api).send('dest@example.test','otp','123456');
+  assert.equal(sent.at(-1).to,'dest@example.test');
+  assert.match(sent.at(-1).text,/123456/);
+
+  const invalid=await call('',{...input,serverToken:'invalid',enabled:true,revision:activeStatus.revision});
+  assert.equal(invalid.status,503);
+  assert.equal((await (await call()).json()).revision,activeStatus.revision);
+  assert.equal((await connection.deliveryCredentials()).token,input.serverToken);
+  assert.equal((await call('',input)).status,409);
+  const config=app.get(Config);
+  const old=config.production;
+  config.production=true;
+  try {
+    assert.equal((await call('',{sender:input.sender,enabled:false,revision:activeStatus.revision})).status,400);
+  }finally{config.production=old;}
+  assert.equal((await call('',{sender:input.sender,enabled:false,revision:activeStatus.revision})).status,200);
+  assert.equal(await connection.deliveryCredentials(),null);
 });

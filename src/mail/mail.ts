@@ -2,7 +2,9 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { Config } from '../config';
+import { Config, PostmarkCredentials } from '../config';
+import { PostmarkConnection } from './connection';
+import { PostmarkApi } from './postmark-api';
 
 export type MailKind = 'invite' | 'recover' | 'otp';
 export abstract class Mail {
@@ -22,11 +24,17 @@ export class MockMail extends Mail {
 }
 @Injectable()
 export class PostmarkMail extends Mail {
-  constructor(private readonly config: Config) {
+  constructor(
+    private readonly config: Config,
+    private readonly api = new PostmarkApi(),
+  ) {
     super();
   }
   async send(to: string, kind: MailKind, value: string) {
-    const settings = this.config.postmark!;
+    if (!this.config.postmark) throw new ServiceUnavailableException('MAIL_NOT_CONFIGURED');
+    await this.sendConfigured(this.config.postmark, to, kind, value);
+  }
+  async sendConfigured(settings: PostmarkCredentials, to: string, kind: MailKind, value: string) {
     const subject = {
       invite: 'Activa tu acceso a MERCAPITAL',
       recover: 'Recupera tu acceso a MERCAPITAL',
@@ -41,29 +49,24 @@ export class PostmarkMail extends Mail {
           kind +
           '#token=' +
           value;
-    try {
-      const response = await fetch('https://api.postmarkapp.com/email', {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(3500),
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'X-Postmark-Server-Token': settings.token,
-        },
-        body: JSON.stringify({
-          From: settings.from,
-          To: to,
-          Subject: subject,
-          TextBody: body,
-          TrackOpens: false,
-          TrackLinks: 'None',
-          MessageStream: 'outbound',
-        }),
-      });
-      if (!response.ok || (await response.json()).ErrorCode !== 0) throw new Error();
-    } catch {
-      throw new ServiceUnavailableException('MAIL_UNAVAILABLE');
-    }
+    await this.api.send(settings, to, subject, body);
+  }
+}
+
+export class ConfiguredMail extends Mail {
+  private readonly mock = new MockMail();
+  private readonly postmark: PostmarkMail;
+  constructor(
+    config: Config,
+    private readonly connection: PostmarkConnection,
+    api: PostmarkApi,
+  ) {
+    super();
+    this.postmark = new PostmarkMail(config, api);
+  }
+  async send(to: string, kind: MailKind, value: string) {
+    const settings = await this.connection.deliveryCredentials();
+    if (settings) await this.postmark.sendConfigured(settings, to, kind, value);
+    else await this.mock.send(to, kind, value);
   }
 }

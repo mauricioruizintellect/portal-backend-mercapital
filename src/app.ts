@@ -23,7 +23,10 @@ import { AuthController } from './auth/controller';
 import { OtpLogin } from './auth/otp';
 import { Passwords } from './auth/passwords';
 import { Limits } from './auth/limits';
-import { Mail, MockMail, PostmarkMail } from './mail/mail';
+import { Mail, ConfiguredMail } from './mail/mail';
+import { PostmarkApi } from './mail/postmark-api';
+import { PostmarkConnection } from './mail/connection';
+import { PostmarkConfigurationController } from './mail/configuration.controller';
 import { Sessions } from './sessions/sessions';
 import { AccessGuard, Public } from './sessions/http';
 import { AccountsController } from './authorization/controller';
@@ -98,6 +101,7 @@ class ApiContract {
   controllers: [
     ActivationController,
     SalesforceConfigurationController,
+    PostmarkConfigurationController,
     AdvisorController,
     AdvisorAdminController,
     RequestsController,
@@ -119,6 +123,8 @@ class ApiContract {
     Accounts,
     SalesforceTransport,
     SalesforceConnection,
+    PostmarkApi,
+    PostmarkConnection,
     Submissions,
     Advisors,
     {
@@ -141,8 +147,9 @@ class ApiContract {
     },
     {
       provide: Mail,
-      inject: [Config],
-      useFactory: (c: Config) => (c.mail === 'mock' ? new MockMail() : new PostmarkMail(c)),
+      inject: [Config, PostmarkConnection, PostmarkApi],
+      useFactory: (c: Config, connection: PostmarkConnection, api: PostmarkApi) =>
+        new ConfiguredMail(c, connection, api),
     },
     {
       provide: PortfolioSource,
@@ -217,6 +224,10 @@ const domainCodes = new Set([
   'SALESFORCE_CONFIG_CHANGED',
   'SALESFORCE_ORIGIN_LOCKED',
   'MAIL_UNAVAILABLE',
+  'MAIL_NOT_CONFIGURED',
+  'MAIL_CONFIG_INVALID',
+  'MAIL_CONFIG_CHANGED',
+  'MAIL_CONFIG_UNAVAILABLE',
   'RATE_LIMIT',
   'IDEMPOTENCY_CONFLICT',
   'SUBMISSION_PENDING',

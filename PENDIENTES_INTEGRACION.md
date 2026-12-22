@@ -110,3 +110,7 @@ El catálogo de alta admite términos no consecutivos y en cualquier orden dentr
 ## Prueba de Postmark local
 
 Se verificó la API de Postmark y el adaptador del backend para invitación y OTP con el token oficial POSTMARK_API_TEST; los mensajes fueron aceptados para validación sin entrega. El Compose de revisión permite seleccionar el proveedor Postmark mediante variables privadas MAIL_PROVIDER, POSTMARK_TOKEN y MAIL_FROM, y mantiene correo simulado por defecto. Pendientes token real del servidor, confirmación del remitente y prueba autorizada de recepción.
+
+## Configuración administrativa de Postmark
+
+Se prepara la administración desde el panel mediante las rutas /api/v1/admin/postmark y /api/v1/admin/postmark/test. Se almacena el token cifrado con AES-256-GCM y clave independiente MAIL_CONFIG_ENCRYPTION_KEY. El remitente y el modo de entrega se pueden editar, con comprobación GET /server antes de guardar. El envío de prueba es explícito y reutiliza la configuración guardada incluso con correo operativo simulado. Aplicar la migración 1797638400000, conceder SELECT/INSERT/UPDATE sobre postmark_connection e INSERT de auditoría, y provisionar la clave privada. Verificadas 77 pruebas backend y 28 frontend, y flujo de navegador completo. La migración y clave privada se aplicaron al entorno local existente, con modo simulado conservado. Pendientes el token real, el remitente autorizado y la recepción real en un buzón de prueba.
