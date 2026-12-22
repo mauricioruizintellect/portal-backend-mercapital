@@ -35,3 +35,9 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Configuración Salesforce desde Admin](2026-12-21-configuracion-salesforce-admin.md): credenciales cifradas, prueba OAuth antes de guardar y renovación efectiva de la conexión en el proveedor real.
 
 [Administración de asesores y catálogos Salesforce](2026-12-21-administracion-asesores.md): catálogo de cuentas y propietarios mediante REST SOQL, ficha local editable y fotografías desde Admin.
+
+[Configuración administrativa de Postmark](2026-12-22-configuracion-postmark-admin.md): credenciales cifradas, comprobación de token, modo operativo y prueba explícita desde Admin.
+
+[Proveedor Resend](2026-12-22-resend-proveedor-correo.md): selección del proveedor, conservación de credenciales Postmark y prueba explícita de envío.
+
+[Google Workspace SMTP](2026-12-22-google-workspace-correo.md): autenticación con contraseña de aplicación, TLS obligatorio y proveedor activo único.

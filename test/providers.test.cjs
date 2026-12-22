@@ -598,6 +598,23 @@ test('catálogo de activación: correo oficial y tipo de cuenta validados, sin f
   await assert.rejects(source.resolve(['001000000000001AAA']),/SALESFORCE_UNAVAILABLE/);
 });
 
+test('catálogo de cuentas busca palabras del nombre sin exigir que sean consecutivas', async (t) => {
+  const { SalesforceActivationSource, MockActivationSource } = require('../dist/activation/catalog');
+  const record={Id:'001000000000001AAA',Name:'Ana María Cliente',IsPersonAccount:true,RecordType:{DeveloperName:'PersonAccount'},PersonEmail:'ana@example.test',mc_email__c:null,Owner:{Name:'Asesor'}};
+  const calls=salesforce(t,()=>asJson({records:[record],done:true}));
+  const source=new SalesforceActivationSource(new SalesforceTransport(config));
+  const page=await source.search('  Ana    Cliente  ');
+  const query=new URL(calls[0].url).searchParams.get('q');
+  assert.equal(page.accounts[0].name,record.Name);
+  assert.ok(query.includes("(Name LIKE '%Ana%' AND Name LIKE '%Cliente%')"));
+  assert.ok(query.includes("PersonEmail LIKE '%Ana    Cliente%'"));
+  const mock=new MockActivationSource();
+  const result=await mock.search('Pacífico Inversiones');
+  assert.equal(result.accounts[0].name,'Inversiones del Pacífico');
+  assert.equal((await mock.search('Inversiones inexistente')).accounts.length,0);
+  assert.equal((await mock.search('empresa@example.test')).accounts.length,1);
+});
+
 test('directorio Salesforce: propietarios de cuentas, búsqueda y correo único', async (t) => {
   const { SalesforceAdvisorDirectory } = require('../dist/advisors/directory');
   const record={Id:'005000000000001AAA',Name:'Asesor',Email:'asesor@example.test',Phone:null,MobilePhone:'+593999000001',IsActive:true};
@@ -626,4 +643,53 @@ test('transporte Salesforce conserva el origen asociado al token durante la rota
   assert.ok(calls[1].url.startsWith('https://first.my.salesforce.com/'));
   assert.equal(calls[1].options.headers.Authorization,'Bearer fixture-token');
   assert.ok(calls[2].url.startsWith('https://second.my.salesforce.com/'));
+});
+
+test('Resend envía correo por REST con Bearer y controla el rechazo', async (t) => {
+  const { ResendApi } = require('../dist/mail/resend-api');
+  const calls=[];
+  t.mock.method(global,'fetch',async (url,init)=>{
+    calls.push({url,headers:init.headers,body:JSON.parse(init.body)});
+    return calls.length===1?asJson({id:'fixture-message'}):asJson({message:'rejected'},403);
+  });
+  const api=new ResendApi();
+  const settings={from:'onboarding@resend.dev',token:'re_fixture'};
+  await api.send(settings,'recipient@example.test','Prueba','Contenido');
+  assert.equal(calls[0].url,'https://api.resend.com/emails');
+  assert.equal(calls[0].headers.Authorization,'Bearer re_fixture');
+  assert.deepEqual(calls[0].body,{from:settings.from,to:['recipient@example.test'],subject:'Prueba',text:'Contenido'});
+  await assert.rejects(api.send(settings,'recipient@example.test','Prueba','Contenido'),/MAIL_UNAVAILABLE/);
+});
+
+test('Google Workspace utiliza SMTP autenticado con STARTTLS, verifica y controla rechazos', async (t) => {
+  const nodemailer=require('nodemailer');
+  const { GoogleWorkspaceApi }=require('../dist/mail/google-workspace-api');
+  const options=[],messages=[];
+  let rejected=false;
+  let closed=0;
+  t.mock.method(nodemailer,'createTransport',config=>{
+    options.push(config);
+    return {
+      verify:async()=>true,
+      sendMail:async message=>{
+        messages.push(message);
+        return rejected?{accepted:[],rejected:[message.to]}:{accepted:[message.to],rejected:[]};
+      },
+      close:()=>{closed++;},
+    };
+  });
+  const api=new GoogleWorkspaceApi();
+  const settings={from:'notifications@example.test',token:'abcdefghijklmnop'};
+  await api.verify(settings);
+  await api.send(settings,'recipient@example.test','Prueba','Contenido');
+  assert.equal(options[0].host,'smtp.gmail.com');
+  assert.equal(options[0].port,587);
+  assert.equal(options[0].requireTLS,true);
+  assert.equal(options[0].secure,false);
+  assert.deepEqual(options[0].auth,{user:settings.from,pass:settings.token});
+  assert.equal(options[0].tls.minVersion,'TLSv1.2');
+  assert.deepEqual(messages[0],{from:settings.from,to:'recipient@example.test',subject:'Prueba',text:'Contenido'});
+  rejected=true;
+  await assert.rejects(api.send(settings,'recipient@example.test','Prueba','Contenido'),/MAIL_UNAVAILABLE/);
+  assert.equal(closed,3);
 });

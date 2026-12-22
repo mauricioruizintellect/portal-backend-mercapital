@@ -83,3 +83,7 @@ Para la revisión del panel Admin, aplicar la migración de activación antes de
 ## Credenciales Salesforce administradas por el portal
 
 Aplicar la migración de configuración y conceder SELECT/INSERT/UPDATE sobre salesforce_connection al rol runtime. Provisionar `SF_CONFIG_ENCRYPTION_KEY` en el archivo privado del servicio, independiente de OTP_SECRET, y custodiarla fuera de los respaldos de PostgreSQL. Su pérdida impide descifrar las credenciales guardadas. Consultar [la ficha de configuración](../docs/desarrollos/2026-12-21-configuracion-salesforce-admin.md).
+
+## Configuración administrativa de Postmark
+
+Aplicar las migraciones 1797638400000, 1797638401000 y 1797638402000 antes de iniciar la imagen nueva. El rol runtime necesita SELECT/INSERT/UPDATE de mail_connections y mail_delivery, más INSERT de auditoría. Provisionar MAIL_CONFIG_ENCRYPTION_KEY (32 bytes hexadecimales independientes de OTP_SECRET y SF_CONFIG_ENCRYPTION_KEY) en el archivo privado de variables y respaldarla de forma independiente de PostgreSQL. Las credenciales bootstrap POSTMARK_TOKEN y MAIL_FROM siguen disponibles si aún no hay fila guardada. En producción el proveedor es Postmark, Resend o Google Workspace; en desarrollo el administrador puede conservar el buzón simulado mientras configura credenciales y envía una prueba. RESEND_API_KEY y RESEND_FROM permiten bootstrap de Resend. Asegurar un remitente autorizado y revisar la recepción antes de activar envíos.

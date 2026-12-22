@@ -102,3 +102,23 @@ Preparada la pantalla de My Domain, Consumer Key y Consumer Secret en `feature/c
 ## Administración de asesores y catálogos Salesforce
 
 El catálogo administrativo usa REST SOQL de lectura con `WITH USER_MODE` sobre Account y User. Incluye propietarios de cuentas, búsqueda y paginación; el catálogo de altas conserva su criterio PN/PJ. El panel Asesores prepara automáticamente la ficha al seleccionar un propietario, conserva las fichas existentes y permite previsualizar y guardar la foto de inmediato. Las fichas y fotos residen en la tabla advisors existente, con autorización exclusiva Admin y auditoría. `SALESFORCE_ADMIN_PROVIDER=real` en desarrollo permite revisar datos reales con correo y portafolio simulados. Se verificaron consultas reales con OAuth previamente guardado (dos páginas de 50 cuentas y un directorio de 12 propietarios), 75 pruebas backend y 25 frontend. El Compose local de revisión quedó con el catálogo administrativo real y el volumen PostgreSQL existente. Queda pendiente la aprobación de producción, los permisos operativos SELECT/INSERT/UPDATE de advisors y el cotejo de Mi Asesor en el frontend Cliente cuando se integre su API. [Ficha](docs/desarrollos/2026-12-21-administracion-asesores.md).
+
+## Búsqueda de cuentas por palabras
+
+El catálogo de alta admite términos no consecutivos y en cualquier orden dentro del nombre (todos deben coincidir); conserva búsqueda por correo oficial e ID de cuenta, paginación y reglas de elegibilidad. Verificada una coincidencia de cuenta real mediante consulta de lectura sin mostrar datos personales.
+
+## Prueba de Postmark local
+
+Se verificó la API de Postmark y el adaptador del backend para invitación y OTP con el token oficial POSTMARK_API_TEST; los mensajes fueron aceptados para validación sin entrega. El Compose de revisión permite seleccionar el proveedor Postmark mediante variables privadas MAIL_PROVIDER, POSTMARK_TOKEN y MAIL_FROM, y mantiene correo simulado por defecto. Pendientes token real del servidor, confirmación del remitente y prueba autorizada de recepción.
+
+## Configuración administrativa de Postmark
+
+Se prepara la administración desde el panel mediante las rutas /api/v1/admin/postmark y /api/v1/admin/postmark/test. Se almacena el token cifrado con AES-256-GCM y clave independiente MAIL_CONFIG_ENCRYPTION_KEY. El remitente y el modo de entrega se pueden editar, con comprobación GET /server antes de guardar. El envío de prueba es explícito y reutiliza la configuración guardada incluso con correo operativo simulado. Aplicar la migración 1797638400000, conceder SELECT/INSERT/UPDATE sobre postmark_connection e INSERT de auditoría, y provisionar la clave privada. Verificadas 77 pruebas backend y 28 frontend, y flujo de navegador completo. La migración y clave privada se aplicaron al entorno local existente, con modo simulado conservado. Pendientes el token real, el remitente autorizado y la recepción real en un buzón de prueba.
+
+## Proveedor de correo Resend
+
+Se incorpora Resend como proveedor seleccionable en Configuración de correo, conservando Postmark y el modo simulado. Migración 1797638401000 conserva la fila Postmark cifrada y agrega configuración por proveedor y selector operativo único. Credenciales con permisos Sending access, envío por REST y prueba explícita. El remitente onboarding@resend.dev queda limitado a pruebas de la cuenta Resend; producción requiere dominio verificado. Verificadas 79 pruebas backend y 29 frontend, compilación y navegador. Migración aplicada en el entorno de revisión conservando la configuración Postmark activa. Pendientes API Key real de Resend y recepción efectiva en el buzón autorizado.
+
+## Correo directo por Google Workspace
+
+Google Workspace se agrega como tercer proveedor seleccionable. La configuración utiliza el correo completo como usuario SMTP y remitente, y una contraseña de aplicación cifrada. El adaptador Nodemailer conecta exclusivamente a smtp.gmail.com:587 con STARTTLS obligatorio y validación de certificado. Se verifica autenticación antes de guardar y el envío de prueba es explícito. La migración 1797638402000 amplía los valores permitidos del proveedor único conservando las configuraciones previas. Verificadas 81 pruebas backend y 30 frontend, compilaciones, navegador y conectividad STARTTLS real sin autenticación. La migración se aplicó localmente y preservó el proveedor activo. Pendientes contraseña de aplicación autorizada y recepción real.

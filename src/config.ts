@@ -28,6 +28,13 @@ function origin(raw: string, production: boolean): string {
   return url.origin;
 }
 
+export type MailProvider = 'postmark' | 'resend' | 'google';
+export type MailMode = MailProvider | 'mock';
+export interface MailCredentials {
+  token: string;
+  from: string;
+}
+
 export interface SalesforceCredentials {
   origin: string;
   id: string;
@@ -64,14 +71,38 @@ export class Config {
     .split(',')
     .map((v) => origin(v.trim(), this.production));
   readonly port = Number(process.env.PORT ?? 3000);
-  readonly mail = choice('MAIL_PROVIDER', ['mock', 'postmark'] as const);
+  readonly mail = choice('MAIL_PROVIDER', ['mock', 'postmark', 'resend', 'google'] as const);
   readonly salesforce = choice('SALESFORCE_PROVIDER', ['mock', 'real'] as const);
   readonly salesforceAdmin = process.env.SALESFORCE_ADMIN_PROVIDER
     ? choice('SALESFORCE_ADMIN_PROVIDER', ['mock', 'real'] as const)
     : this.salesforce;
-  readonly postmark =
-    this.mail === 'postmark'
+  readonly mailConfigKey = process.env.MAIL_CONFIG_ENCRYPTION_KEY?.trim() || null;
+  readonly postmark: MailCredentials | null =
+    (this.mail === 'postmark' &&
+      (!this.mailConfigKey ||
+        process.env.POSTMARK_TOKEN?.trim() ||
+        process.env.MAIL_FROM?.trim())) ||
+    (process.env.POSTMARK_TOKEN?.trim() && process.env.MAIL_FROM?.trim())
       ? { token: required('POSTMARK_TOKEN'), from: required('MAIL_FROM') }
+      : null;
+  readonly resend: MailCredentials | null =
+    (this.mail === 'resend' &&
+      (!this.mailConfigKey ||
+        process.env.RESEND_API_KEY?.trim() ||
+        process.env.RESEND_FROM?.trim())) ||
+    (process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM?.trim())
+      ? { token: required('RESEND_API_KEY'), from: required('RESEND_FROM') }
+      : null;
+  readonly google: MailCredentials | null =
+    (this.mail === 'google' &&
+      (!this.mailConfigKey ||
+        process.env.GOOGLE_SMTP_USER?.trim() ||
+        process.env.GOOGLE_SMTP_APP_PASSWORD?.trim())) ||
+    (process.env.GOOGLE_SMTP_USER?.trim() && process.env.GOOGLE_SMTP_APP_PASSWORD?.trim())
+      ? {
+          from: required('GOOGLE_SMTP_USER').trim(),
+          token: required('GOOGLE_SMTP_APP_PASSWORD').replace(/\s/g, ''),
+        }
       : null;
   readonly sfConfigKey = process.env.SF_CONFIG_ENCRYPTION_KEY?.trim() || null;
   readonly sf: SalesforceCredentials | null =
@@ -111,6 +142,17 @@ export class Config {
     )
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
+    if (this.resend && !isEmail(this.resend.from)) throw new Error('RESEND_FROM');
+    if (this.google && (!isEmail(this.google.from) || !/^[A-Za-z0-9]{16}$/.test(this.google.token)))
+      throw new Error('GOOGLE_SMTP_CONFIG');
+    if (
+      this.mailConfigKey &&
+      (!/^[0-9a-f]{64}$/i.test(this.mailConfigKey) ||
+        [this.secret, this.sfConfigKey].some(
+          (key) => key?.toLowerCase() === this.mailConfigKey?.toLowerCase(),
+        ))
+    )
+      throw new Error('MAIL_CONFIG_ENCRYPTION_KEY');
     if (this.sfConfigKey && !/^[0-9a-f]{64}$/i.test(this.sfConfigKey))
       throw new Error('SF_CONFIG_ENCRYPTION_KEY');
     if (this.sfConfigKey && this.sfConfigKey.toLowerCase() === this.secret.toLowerCase())
