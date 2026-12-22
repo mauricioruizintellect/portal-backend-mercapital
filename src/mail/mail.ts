@@ -53,7 +53,7 @@ export class PostmarkMail extends Mail {
     await this.sendConfigured(this.config.postmark, to, kind, value);
   }
   async sendConfigured(settings: MailCredentials, to: string, kind: MailKind, value: string) {
-    const content = mailContent(kind, value, this.config.origins[0]!);
+    const content = mailContent(kind, value, this.config.origins[0]!, undefined, to);
     await this.api.send(settings, to, content.subject, content.text, content);
   }
 }
@@ -71,7 +71,7 @@ export class ConfiguredMail extends Mail {
   }
   async send(to: string, kind: MailKind, value: string) {
     const delivery = await this.connection.deliveryCredentials();
-    const content = mailContent(kind, value, this.config.origins[0]!, await this.connection.logo());
+    const content = mailContent(kind, value, this.config.origins[0]!, await this.connection.logo(), to);
     if (!delivery) return this.mock.send(to, kind, value, content);
     await this[delivery.provider].send(
       delivery.settings,

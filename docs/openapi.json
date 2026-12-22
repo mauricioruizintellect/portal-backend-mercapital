@@ -2012,6 +2012,86 @@
       }
     },
     "/accounts/{accountId}/requests": {
+      "get": {
+        "summary": "Referencias de solicitudes confirmadas del usuario y cuenta",
+        "operationId": "listClientRequests",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cursor de la siguiente página de referencias."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Referencias registradas localmente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "accountId",
+                    "requests",
+                    "nextAfter"
+                  ],
+                  "properties": {
+                    "accountId": {
+                      "type": "string"
+                    },
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "requestId"
+                        ],
+                        "properties": {
+                          "requestId": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "nextAfter": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cursor inválido"
+          },
+          "401": {
+            "description": "Sesión inválida"
+          },
+          "403": {
+            "description": "Cuenta o perfil no autorizado"
+          }
+        }
+      },
       "post": {
         "operationId": "createRequest",
         "summary": "Crear una solicitud idempotente con identidad de la sesión",

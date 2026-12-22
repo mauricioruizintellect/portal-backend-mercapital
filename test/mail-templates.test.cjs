@@ -18,10 +18,16 @@ const cases = [
 
 test('las cuatro plantillas comparten identidad, valores ficticios y alternativa de texto', () => {
   for (const [kind, value, title, minutes] of cases) {
-    const message = mailContent(kind, value, origin);
+    const message = mailContent(kind, value, origin, defaultLogo, recipient);
     assert.ok(message.subject.includes(title));
-    assert.ok(message.html.includes(title));
-    assert.match(message.html, /Tu seguridad es importante/);
+    if (kind === 'invite') {
+      assert.match(message.html, /Bienvenido a MERCAPITAL/);
+      assert.ok(message.html.includes(recipient));
+      assert.match(message.html,/confidencialidad/);
+    } else {
+      assert.ok(message.html.includes(title));
+      assert.match(message.html, /Tu seguridad es importante/);
+    }
     assert.match(message.html, /MERCAPITAL Casa de Valores S.A./);
     assert.match(message.text, /MERCAPITAL Casa de Valores S.A./);
     assert.ok(message.html.includes(`cid:${logoCid}`));
@@ -65,7 +71,7 @@ test('Postmark, Resend y Google Workspace reciben el mismo HTML, texto e imagen 
   }));
   const customLogo = { bytes: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=', 'base64'), type: 'image/png' };
   for (const [kind, value] of cases) {
-    const content = mailContent(kind, value, origin, customLogo);
+    const content = mailContent(kind, value, origin, customLogo, recipient);
     await new PostmarkApi().send(credentials, recipient, content.subject, content.text, content);
     await new ResendApi().send(credentials, recipient, content.subject, content.text, content);
     await new GoogleWorkspaceApi().send(credentials, recipient, content.subject, content.text, content);

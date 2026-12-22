@@ -47,6 +47,7 @@ export function mailContent(
   value: string,
   origin: string,
   logo = defaultLogo,
+  recipient = '',
 ) {
   const expirationMinutes = kind === 'otp' ? '5' : '30';
   const url = origin + '/auth/' + kind + '#token=' + encodeURIComponent(value);
@@ -55,14 +56,17 @@ export function mailContent(
     recoveryUrl: url,
     otpCode: value,
     expirationMinutes,
+    userEmail: recipient,
   };
-  const html = templates[kind].replace(/{{(\w+)}}/g, (_match, name: string) => {
+  // La identidad de autenticación solo dispone de correo, no de un nombre verificado.
+  const template = templates[kind].replace(', {{firstName}}', '');
+  const html = template.replace(/{{(\w+)}}/g, (_match, name: string) => {
     const variable = variables[name];
     if (variable === undefined) throw new Error('MAIL_TEMPLATE_VARIABLE_INVALID');
     return escapeHtml(variable);
   });
   const bodies = {
-    invite: `Bienvenido al Portal de Clientes de MERCAPITAL. Activa tu cuenta y establece tu contraseña:\n${url}\nEl enlace es de un solo uso y vence en ${expirationMinutes} minutos. Si no esperabas esta invitación, ignora este mensaje. Mantén tu enlace en privado.`,
+    invite: `Bienvenido al Portal de Clientes de MERCAPITAL.${recipient ? ` Tu acceso fue habilitado para ${recipient}.` : ''} Activa tu cuenta y establece tu contraseña:\n${url}\nEl enlace es de un solo uso y vence en ${expirationMinutes} minutos. Si no esperabas esta invitación, ignora este mensaje. Mantén tu enlace en privado.`,
     recover: `Recibimos una solicitud para restablecer tu contraseña. Usa este enlace:\n${url}\nEl enlace es de un solo uso y vence en ${expirationMinutes} minutos. Si no solicitaste el cambio, ignora este mensaje. Mantén tu enlace en privado.`,
     otp: `Tu código de verificación es ${value}. Válido por un máximo de ${expirationMinutes} minutos. Nunca compartas este código. Si no intentaste iniciar sesión, ignora este correo.`,
     test: 'Este mensaje comprueba la configuración del correo del portal MERCAPITAL. Correo recibido correctamente. No requiere ninguna acción.',
