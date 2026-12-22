@@ -942,13 +942,24 @@ test('directorio administrativo de asesores: ficha local, foto y permisos', asyn
   const row=page.advisors[0];
   assert.equal(row.email,'segundo@example.test');
   const path='/'+row.salesforceId;
+  // El directorio puede contener un propietario cuya ficha todavía no existe.
+  await db.pool.query('DELETE FROM advisors WHERE email=$1',[row.email]);
+  assert.equal((await call(path+'/profile',{},bearer(clientTokens.accessToken))).status,403);
+  assert.equal((await call(path+'/profile',{name:'No autorizado'})).status,400);
+  const initialized=await Promise.all([call(path+'/profile',{}),call(path+'/profile',{})]);
+  assert.deepEqual(initialized.map(result=>result.status),[200,200]);
+  const profiles=await Promise.all(initialized.map(result=>result.json()));
+  assert.equal(profiles[0].profile.id,profiles[1].profile.id);
+  assert.equal(profiles[0].profile.name,row.name);
+  assert.equal(profiles[0].profile.email,row.email);
+  assert.equal(profiles[0].profile.active,row.salesforceActive);
   const input={name:'Segundo Asesor Actualizado',phone:'02 111 1111',mobile:'+593999000001',active:true};
   assert.equal((await call(path,input,bearer(clientTokens.accessToken))).status,403);
   assert.equal((await call(path,{...input,email:'invalid@example.test'})).status,400);
-  assert.equal((await call(path,input)).status,204);
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=';
   assert.equal((await call(path+'/photo',{base64:'invalid'})).status,400);
   assert.equal((await call(path+'/photo',{base64:png})).status,204);
+  assert.equal((await call(path,input)).status,204);
   const current=(await (await call('?q=Segundo')).json()).advisors[0];
   assert.equal(current.profile.name,input.name);
   assert.equal(current.profile.hasPhoto,true);
@@ -961,6 +972,11 @@ test('directorio administrativo de asesores: ficha local, foto y permisos', asyn
   const inactive=(await (await call('?q=Segundo')).json()).advisors[0];
   assert.equal(inactive.profile.active,false);
   assert.equal(inactive.profile.hasPhoto,true);
+  const retained=await (await call(path+'/profile',{})).json();
+  assert.equal(retained.profile.id,profiles[0].profile.id);
+  assert.equal(retained.profile.name,input.name);
+  assert.equal(retained.profile.active,false);
+  assert.equal(retained.profile.hasPhoto,true);
   assert.equal((await call(path+'/photo',{base64:null})).status,204);
   assert.equal((await call(photoPath)).status,404);
 });

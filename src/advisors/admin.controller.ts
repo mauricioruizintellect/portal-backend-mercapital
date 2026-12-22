@@ -70,6 +70,25 @@ export class AdvisorAdminController {
     };
   }
 
+  @Post(':salesforceId/profile')
+  @HttpCode(200)
+  async initialize(@Param() params: AdvisorParams, @Req() req: AuthRequest) {
+    if (Object.keys(req.body ?? {}).length) throw new BadRequestException();
+    const advisor = await this.directory.resolve(params.salesforceId);
+    if (!advisor.email) throw new BadRequestException('ADVISOR_EMAIL_CONFLICT');
+    const profile = await this.advisors.ensure(
+      {
+        email: advisor.email,
+        name: advisor.name,
+        phone: advisor.phone,
+        mobile: advisor.mobile,
+        active: advisor.salesforceActive,
+      },
+      req.identity.user_id,
+    );
+    return { ...advisor, profile };
+  }
+
   @Post(':salesforceId')
   @HttpCode(204)
   async save(@Param() params: AdvisorParams, @Body() input: ProfileInput, @Req() req: AuthRequest) {

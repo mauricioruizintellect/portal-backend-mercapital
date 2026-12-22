@@ -11,6 +11,18 @@ export class AdvisorInput {
   @IsOptional() @IsString() @Length(0, 80) mobile?: string | null;
   @IsBoolean() active = true;
 }
+interface AdvisorProfile {
+  id: string;
+  email: string;
+  name: string;
+  phone: string | null;
+  mobile: string | null;
+  active: boolean;
+  hasPhoto: boolean;
+}
+
+const profileColumns = 'id,email,name,phone,mobile,active,photo IS NOT NULL AS "hasPhoto"';
+
 @Injectable()
 export class Advisors {
   constructor(private readonly db: Database) {}
@@ -30,19 +42,33 @@ export class Advisors {
       | undefined;
   }
   async listForEmails(emails: string[]) {
-    const result = await this.db.pool.query<{
-      id: string;
-      email: string;
-      name: string;
-      phone: string | null;
-      mobile: string | null;
-      active: boolean;
-      hasPhoto: boolean;
-    }>(
-      'SELECT id,email,name,phone,mobile,active,photo IS NOT NULL AS "hasPhoto" FROM advisors WHERE email=ANY($1::text[])',
+    const result = await this.db.pool.query<AdvisorProfile>(
+      `SELECT ${profileColumns} FROM advisors WHERE email=ANY($1::text[])`,
       [emails],
     );
     return result.rows;
+  }
+  async ensure(input: AdvisorInput, actor: string): Promise<AdvisorProfile> {
+    const email = advisorEmail(input.email);
+    const name = input.name.trim();
+    if (!name) throw new BadRequestException('INVALID_ADVISOR_NAME');
+    return this.db.transaction(async (client) => {
+      const created = await client.query<AdvisorProfile>(
+        `INSERT INTO advisors(email,name,phone,mobile,active) VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT(email) DO NOTHING RETURNING ${profileColumns}`,
+        [email, name, input.phone?.trim() || null, input.mobile?.trim() || null, input.active],
+      );
+      if (created.rows[0]) {
+        await audit(client, 'admin.advisor.created', actor);
+        return created.rows[0];
+      }
+      const existing = await client.query<AdvisorProfile>(
+        `SELECT ${profileColumns} FROM advisors WHERE email=$1`,
+        [email],
+      );
+      if (!existing.rows[0]) throw new NotFoundException('ADVISOR_NOT_FOUND');
+      return existing.rows[0];
+    });
   }
   async adminPhoto(id: string) {
     const result = await this.db.pool.query<{ photo: Buffer; photo_type: string }>(
