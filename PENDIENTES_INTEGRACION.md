@@ -106,3 +106,7 @@ El catálogo administrativo usa REST SOQL de lectura con `WITH USER_MODE` sobre 
 ## Búsqueda de cuentas por palabras
 
 El catálogo de alta admite términos no consecutivos y en cualquier orden dentro del nombre (todos deben coincidir); conserva búsqueda por correo oficial e ID de cuenta, paginación y reglas de elegibilidad. Verificada una coincidencia de cuenta real mediante consulta de lectura sin mostrar datos personales.
+
+## Prueba de Postmark local
+
+Se verificó la API de Postmark y el adaptador del backend para invitación y OTP con el token oficial POSTMARK_API_TEST; los mensajes fueron aceptados para validación sin entrega. El Compose de revisión permite seleccionar el proveedor Postmark mediante variables privadas MAIL_PROVIDER, POSTMARK_TOKEN y MAIL_FROM, y mantiene correo simulado por defecto. Pendientes token real del servidor, confirmación del remitente y prueba autorizada de recepción.

@@ -31,7 +31,7 @@ En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un
 
 ## Backend en Docker (desarrollo local)
 
-El Dockerfile compila con Node.js 24.24.0 y usa un runtime sin privilegios. La imagen contiene la API compilada, las dependencias de producción, las migraciones SQL y las CLI operativas. Usa un proyecto Compose separado del arranque local anterior, con PostgreSQL 17 en una red interna y la API disponible únicamente en loopback. Los proveedores son ficticios en este entorno.
+El Dockerfile compila con Node.js 24.24.0 y usa un runtime sin privilegios. La imagen contiene la API compilada, las dependencias de producción, las migraciones SQL y las CLI operativas. Usa un proyecto Compose separado del arranque local anterior, con PostgreSQL 17 en una red interna y la API disponible únicamente en loopback. Los proveedores son ficticios por defecto en este entorno.
 
 Desde la raíz del backend:
 
@@ -53,7 +53,9 @@ docker compose -f compose.backend.yaml exec backend npm run admin -- invite demo
 docker compose -f compose.backend.yaml exec backend ls .dev-mail
 ```
 
-Los mensajes de correo de prueba se guardan dentro del contenedor con permisos privados. Para detener los servicios conservando su base aislada, usa `docker compose -f compose.backend.yaml stop`.
+Los mensajes del proveedor simulado se guardan dentro del contenedor con permisos privados. Para detener los servicios conservando su base aislada, usa `docker compose -f compose.backend.yaml stop`.
+
+Para probar envíos mediante Postmark, establecer `MAIL_PROVIDER=postmark`, `POSTMARK_TOKEN` (token privado del servidor) y `MAIL_FROM` (remitente confirmado) en el mismo archivo privado de variables utilizado por Compose. Recrear solo el backend, conservando PostgreSQL. El token especial `POSTMARK_API_TEST` verifica la solicitud sin entregar mensajes; un token de un servidor de envío real permite comprobar la recepción en un buzón autorizado. [Postmark: pruebas de API](https://postmarkapp.com/developer/user-guide/send-email-with-api/send-a-single-email).
 
 Para la futura producción se utilizará `DEPLOYMENT_TARGET=docker`, `DATABASE_URL` con host `database`, un origen web HTTPS y `TRUSTED_PROXY_IP` con la dirección exacta del proxy frontal. El Dockerfile deja los secretos para la configuración en tiempo de ejecución. Consulta [la guía de operación](ops/OPERACION.md).
 

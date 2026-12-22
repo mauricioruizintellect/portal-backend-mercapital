@@ -1,4 +1,4 @@
-# Entorno local independiente del Compose original. Proveedores ficticios.
+# Entorno local independiente del Compose original. Proveedores simulados por defecto.
 name: mercapital-backend-local
 
 x-database-url: &database-url "postgresql://portal:${POSTGRES_PASSWORD:?ejecuta scripts/init-local.mjs}@database:5432/portal"
@@ -30,7 +30,9 @@ services:
       OTP_SECRET: ${OTP_SECRET:?ejecuta scripts/init-local.mjs}
       SF_CONFIG_ENCRYPTION_KEY: ${SF_CONFIG_ENCRYPTION_KEY:-}
       WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:5173}
-      MAIL_PROVIDER: mock
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-mock}
+      POSTMARK_TOKEN: ${POSTMARK_TOKEN:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       SALESFORCE_PROVIDER: mock
       SALESFORCE_ADMIN_PROVIDER: ${SALESFORCE_ADMIN_PROVIDER:-mock}
     ports:
