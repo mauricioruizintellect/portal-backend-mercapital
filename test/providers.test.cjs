@@ -598,6 +598,23 @@ test('catálogo de activación: correo oficial y tipo de cuenta validados, sin f
   await assert.rejects(source.resolve(['001000000000001AAA']),/SALESFORCE_UNAVAILABLE/);
 });
 
+test('catálogo de cuentas busca palabras del nombre sin exigir que sean consecutivas', async (t) => {
+  const { SalesforceActivationSource, MockActivationSource } = require('../dist/activation/catalog');
+  const record={Id:'001000000000001AAA',Name:'Ana María Cliente',IsPersonAccount:true,RecordType:{DeveloperName:'PersonAccount'},PersonEmail:'ana@example.test',mc_email__c:null,Owner:{Name:'Asesor'}};
+  const calls=salesforce(t,()=>asJson({records:[record],done:true}));
+  const source=new SalesforceActivationSource(new SalesforceTransport(config));
+  const page=await source.search('  Ana    Cliente  ');
+  const query=new URL(calls[0].url).searchParams.get('q');
+  assert.equal(page.accounts[0].name,record.Name);
+  assert.ok(query.includes("(Name LIKE '%Ana%' AND Name LIKE '%Cliente%')"));
+  assert.ok(query.includes("PersonEmail LIKE '%Ana    Cliente%'"));
+  const mock=new MockActivationSource();
+  const result=await mock.search('Pacífico Inversiones');
+  assert.equal(result.accounts[0].name,'Inversiones del Pacífico');
+  assert.equal((await mock.search('Inversiones inexistente')).accounts.length,0);
+  assert.equal((await mock.search('empresa@example.test')).accounts.length,1);
+});
+
 test('directorio Salesforce: propietarios de cuentas, búsqueda y correo único', async (t) => {
   const { SalesforceAdvisorDirectory } = require('../dist/advisors/directory');
   const record={Id:'005000000000001AAA',Name:'Asesor',Email:'asesor@example.test',Phone:null,MobilePhone:'+593999000001',IsActive:true};

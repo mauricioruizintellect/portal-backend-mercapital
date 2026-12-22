@@ -117,12 +117,14 @@ export class SalesforceActivationSource extends ActivationSource {
   async search(query: string, after?: string) {
     const conditions: string[] = [];
     if (query.trim()) {
-      const term = soqlSearch(query.trim());
-      const id = accountIdPattern.test(query) ? ' OR Id = ' + soqlLiteral(id18(query)) : '';
+      const search = query.trim();
+      const term = soqlSearch(search);
+      const nameTerms = search.split(/\s+/).map((word) => 'Name LIKE ' + soqlSearch(word));
+      const id = accountIdPattern.test(search) ? ' OR Id = ' + soqlLiteral(id18(search)) : '';
       conditions.push(
-        '(Name LIKE ' +
-          term +
-          ' OR (IsPersonAccount = true AND PersonEmail LIKE ' +
+        '((' +
+          nameTerms.join(' AND ') +
+          ') OR (IsPersonAccount = true AND PersonEmail LIKE ' +
           term +
           ") OR (IsPersonAccount = false AND RecordType.DeveloperName = 'Business' AND mc_email__c LIKE " +
           term +
@@ -185,14 +187,15 @@ const fixtures: CatalogAccount[] = [
 ];
 export class MockActivationSource extends ActivationSource {
   async search(query: string, after?: string) {
-    const term = query.toLowerCase();
+    const term = query.trim().toLowerCase();
+    const nameTerms = term.split(/\s+/);
     return {
       accounts: fixtures.filter(
         (account) =>
           (!after || account.accountId > after) &&
-          [account.accountId, account.name, account.email ?? ''].some((value) =>
-            value.toLowerCase().includes(term),
-          ),
+          (nameTerms.every((word) => account.name.toLowerCase().includes(word)) ||
+            account.accountId.toLowerCase().includes(term) ||
+            (account.email ?? '').toLowerCase().includes(term)),
       ),
       nextAfter: null,
     };
