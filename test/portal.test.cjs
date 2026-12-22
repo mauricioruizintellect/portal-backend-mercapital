@@ -521,12 +521,17 @@ test('servicio: creación idempotente, DTO estricto y aislamiento entre solicita
   assert.equal((await create(body, 'invalid')).status, 400);
   assert.equal((await create(body, randomUUID(), a.accessToken, 'DEMO-B')).status, 403);
   assert.equal(first.headers.get('cache-control'),'no-store');
-  assert.equal((await read('')).status,404);
+  assert.deepEqual(await (await read('')).json(), { accountId: 'DEMO-A', requests: [{ requestId }], nextAfter: null });
+  assert.deepEqual(await (await read('', b.accessToken)).json(), { accountId: 'DEMO-A', requests: [], nextAfter: null });
+  assert.equal((await fetch(base + '/accounts/DEMO-B/requests', { headers: bearer(a.accessToken) })).status, 403);
+  assert.equal((await read('?after=invalid')).status, 400);
   assert.equal((await read('/'+requestId)).status,404);
   // La misma clave pertenece a otro solicitante; no reutiliza el caso ajeno.
   const other=await create(body,key,b.accessToken);
   assert.equal(other.status,201);
-  assert.notEqual((await other.json()).requestId,requestId);
+  const otherId = (await other.json()).requestId;
+  assert.notEqual(otherId, requestId);
+  assert.deepEqual((await (await read('', b.accessToken)).json()).requests, [{ requestId: otherId }]);
   assert.equal((await create({ ...body, orderIds: ['a02000000000001AAA'] })).status, 400);
   const selected = {
     ...body,
@@ -664,7 +669,7 @@ test('perfiles: Admin y Cliente mantienen OTP, auth/me y separación financiera'
  assert.equal(response.headers.get('cache-control'),'no-store');
  for(const path of ['/accounts','/accounts/DEMO-A/portfolio/summary','/accounts/DEMO-A/portfolio/fixed-income',
   '/accounts/DEMO-A/portfolio/equity','/accounts/DEMO-A/portfolio/liquidity','/accounts/DEMO-A/portfolio/maturities',
-  '/accounts/DEMO-A/statements','/accounts/DEMO-A/transactions','/accounts/DEMO-A/requests/options','/accounts/DEMO-A/advisor','/accounts/DEMO-A/advisor/photo']){
+  '/accounts/DEMO-A/statements','/accounts/DEMO-A/transactions','/accounts/DEMO-A/requests/options','/accounts/DEMO-A/requests','/accounts/DEMO-A/advisor','/accounts/DEMO-A/advisor/photo']){
   const denied=await fetch(base+path,{headers});assert.equal(denied.status,403,path);assert.equal((await denied.json()).code,'ROLE_FORBIDDEN');
  }
  const deniedPost=await fetch(base+'/accounts/DEMO-A/requests',{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'});

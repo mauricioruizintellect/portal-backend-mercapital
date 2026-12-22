@@ -6,12 +6,13 @@ import {
   Headers,
   Param,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
-import { validateSync } from 'class-validator';
+import { IsOptional, Matches, validateSync } from 'class-validator';
 import { Accounts } from '../authorization/accounts';
-import { AccountParams } from '../portfolio/portfolio';
+import { AccountParams, idPattern } from '../portfolio/portfolio';
 import { id18 } from '../salesforce/real';
 import { AuthRequest, Roles } from '../sessions/http';
 import {
@@ -22,6 +23,10 @@ import {
 } from './service-requests';
 import { Submissions } from './submissions';
 
+class RequestPage {
+  @IsOptional() @Matches(idPattern) after?: string;
+}
+
 @Roles('client')
 @Controller('accounts/:accountId/requests')
 export class RequestsController {
@@ -30,6 +35,11 @@ export class RequestsController {
     private readonly source: RequestSource,
     private readonly submissions: Submissions,
   ) {}
+  @Get()
+  list(@Req() req: AuthRequest, @Param() params: AccountParams, @Query() query: RequestPage) {
+    return this.submissions.list(req.identity, params.accountId, query.after);
+  }
+
   @Get('options')
   async options(@Req() req: AuthRequest, @Param() params: AccountParams) {
     const account = await this.accounts.require(req.identity, params.accountId);

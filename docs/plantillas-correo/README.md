@@ -6,12 +6,12 @@
 
 | Archivo | Propósito interno | Variables | Vigencia |
 | --- | --- | --- | --- |
-| `invitation.html` | `invite` | `{{activationUrl}}`, `{{expirationMinutes}}` | 30 minutos |
+| `invitation.html` | `invite` | `{{activationUrl}}`, `{{expirationMinutes}}`, `{{userEmail}}`, `{{firstName}}` | 30 minutos |
 | `otp.html` | `otp` | `{{otpCode}}`, `{{expirationMinutes}}` | Máximo 5 minutos |
 | `recovery.html` | `recover` | `{{recoveryUrl}}`, `{{expirationMinutes}}` | 30 minutos |
 | `test.html` | `test` | Ninguna | Sin vencimiento |
 
-Los enlaces conservan las rutas `/auth/invite#token=...` y `/auth/recover#token=...` con el origen configurado en `WEB_ORIGINS`. El token se codifica como componente de URL y las variables se escapan antes de insertarse en HTML. El OTP es texto de seis dígitos y conserva ceros iniciales. La expiración y el consumo siguen gobernados por la autenticación existente en PostgreSQL. El reenvío de OTP puede tener una vigencia menor por el plazo del desafío original.
+Los enlaces conservan las rutas `/auth/invite#token=...` y `/auth/recover#token=...` con el origen configurado en `WEB_ORIGINS`. El token se codifica como componente de URL y las variables se escapan antes de insertarse en HTML. En la versión local revisada de invitación, `userEmail` contiene el destinatario y se omite el nombre del saludo cuando no existe un nombre verificado. El OTP es texto de seis dígitos y conserva ceros iniciales. La expiración y el consumo siguen gobernados por la autenticación existente en PostgreSQL. El reenvío de OTP puede tener una vigencia menor por el plazo del desafío original.
 
 Cada proveedor recibe asunto, HTML, texto plano equivalente e imagen incorporada por Content-ID (`cid:mercapital-logo`). No se necesita alojamiento público para el logotipo. El nombre corporativo también figura como texto alternativo y en el pie de página. `npm run build` copia los recursos a `dist/mail/templates` para su inclusión en Docker. El buzón simulado privado conserva sus campos originales y agrega el contenido renderizado y la imagen en base64. No registrar ni compartir sus archivos con tokens reales.
 

@@ -16,6 +16,22 @@ export class Submissions {
     private readonly db: Database,
     private readonly accounts: Accounts,
   ) {}
+  async list(identity: Identity, account: string, after = '') {
+    const authorized = await this.accounts.require(identity, account);
+    const result = await this.db.pool.query<{ external_id: string }>(
+      `SELECT DISTINCT external_id FROM request_submissions
+       WHERE user_id=$1 AND account_id=$2 AND external_id>$3
+       ORDER BY external_id LIMIT 51`,
+      [identity.user_id, authorized, after],
+    );
+    const requests = result.rows.slice(0, 50).map((row) => ({ requestId: row.external_id }));
+    return {
+      accountId: authorized,
+      requests,
+      nextAfter: result.rows.length > 50 ? requests.at(-1)!.requestId : null,
+    };
+  }
+
   async create(
     identity: Identity,
     account: string,
