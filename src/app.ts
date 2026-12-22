@@ -27,9 +27,11 @@ import { Mail, ConfiguredMail } from './mail/mail';
 import { PostmarkApi } from './mail/postmark-api';
 import { MailConnection } from './mail/connection';
 import { ResendApi } from './mail/resend-api';
+import { GoogleWorkspaceApi } from './mail/google-workspace-api';
 import {
   PostmarkConfigurationController,
   ResendConfigurationController,
+  GoogleWorkspaceConfigurationController,
 } from './mail/configuration.controller';
 import { Sessions } from './sessions/sessions';
 import { AccessGuard, Public } from './sessions/http';
@@ -107,6 +109,7 @@ class ApiContract {
     SalesforceConfigurationController,
     PostmarkConfigurationController,
     ResendConfigurationController,
+    GoogleWorkspaceConfigurationController,
     AdvisorController,
     AdvisorAdminController,
     RequestsController,
@@ -131,6 +134,7 @@ class ApiContract {
     PostmarkApi,
     MailConnection,
     ResendApi,
+    GoogleWorkspaceApi,
     Submissions,
     Advisors,
     {
@@ -153,13 +157,14 @@ class ApiContract {
     },
     {
       provide: Mail,
-      inject: [Config, MailConnection, PostmarkApi, ResendApi],
+      inject: [Config, MailConnection, PostmarkApi, ResendApi, GoogleWorkspaceApi],
       useFactory: (
         c: Config,
         connection: MailConnection,
         postmark: PostmarkApi,
         resend: ResendApi,
-      ) => new ConfiguredMail(c, connection, postmark, resend),
+        google: GoogleWorkspaceApi,
+      ) => new ConfiguredMail(c, connection, postmark, resend, google),
     },
     {
       provide: PortfolioSource,

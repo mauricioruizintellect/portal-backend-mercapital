@@ -11,6 +11,7 @@ import { Config, MailCredentials, MailMode, MailProvider } from '../config';
 import { audit, Database } from '../database';
 import { PostmarkApi } from './postmark-api';
 import { ResendApi } from './resend-api';
+import { GoogleWorkspaceApi } from './google-workspace-api';
 import { Limits } from '../auth/limits';
 
 interface StoredConnection {
@@ -36,6 +37,7 @@ export class MailConnection {
     private readonly db: Database,
     private readonly postmark: PostmarkApi,
     private readonly resend: ResendApi,
+    private readonly google: GoogleWorkspaceApi,
     private readonly limits: Limits,
   ) {}
 
@@ -141,12 +143,18 @@ export class MailConnection {
     if ((current?.revision ?? null) !== input.revision)
       throw new ConflictException('MAIL_CONFIG_CHANGED');
     const previous = this.credentials(provider, current);
-    const token = input.serverToken?.trim() || previous?.token;
-    if (!token || /\s/.test(token)) throw new BadRequestException('MAIL_CONFIG_INVALID');
+    const provided =
+      provider === 'google' ? input.serverToken?.replace(/\s/g, '') : input.serverToken?.trim();
+    const token = provided || previous?.token;
+    if (!token || /\s/.test(token) || (provider === 'google' && !/^[A-Za-z0-9]{16}$/.test(token)))
+      throw new BadRequestException('MAIL_CONFIG_INVALID');
     const changed = previous?.from !== sender || previous?.token !== token;
     let verifiedAt = changed ? null : (current?.verified_at ?? null);
     if (provider === 'postmark') {
       await this.postmark.verify(token);
+      verifiedAt = new Date();
+    } else if (provider === 'google') {
+      await this.google.verify({ from: sender, token });
       verifiedAt = new Date();
     }
     const iv = randomBytes(12);

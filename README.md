@@ -59,6 +59,8 @@ Para probar envíos mediante Postmark, establecer `MAIL_PROVIDER=postmark`, `POS
 
 Resend también está disponible mediante la pantalla de administración o como bootstrap con `MAIL_PROVIDER=resend`, `RESEND_API_KEY` y `RESEND_FROM`. Durante pruebas con `onboarding@resend.dev`, el destinatario debe corresponder al correo de la cuenta Resend. Para otros destinatarios, verificar el dominio remitente. La API Key solo necesita permisos de envío.
 
+Google Workspace permite envío directo con `MAIL_PROVIDER=google`, `GOOGLE_SMTP_USER` y `GOOGLE_SMTP_APP_PASSWORD`, o desde Configuración de correo. Se usa el mismo correo como usuario y remitente, una contraseña de aplicación de 16 caracteres, SMTP `smtp.gmail.com:587` con STARTTLS obligatorio. Los tres proveedores conservan sus credenciales independientemente y se usa únicamente el que esté activo.
+
 Para la futura producción se utilizará `DEPLOYMENT_TARGET=docker`, `DATABASE_URL` con host `database`, un origen web HTTPS y `TRUSTED_PROXY_IP` con la dirección exacta del proxy frontal. El Dockerfile deja los secretos para la configuración en tiempo de ejecución. Consulta [la guía de operación](ops/OPERACION.md).
 
 ## Componentes y dependencias

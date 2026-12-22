@@ -39,3 +39,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Configuración administrativa de Postmark](2026-12-22-configuracion-postmark-admin.md): credenciales cifradas, comprobación de token, modo operativo y prueba explícita desde Admin.
 
 [Proveedor Resend](2026-12-22-resend-proveedor-correo.md): selección del proveedor, conservación de credenciales Postmark y prueba explícita de envío.
+
+[Google Workspace SMTP](2026-12-22-google-workspace-correo.md): autenticación con contraseña de aplicación, TLS obligatorio y proveedor activo único.

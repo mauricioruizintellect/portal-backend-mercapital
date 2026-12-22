@@ -986,6 +986,7 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
   const { PostmarkApi } = require('../dist/mail/postmark-api');
   const { MailConnection } = require('../dist/mail/connection');
   const { ResendApi } = require('../dist/mail/resend-api');
+  const { GoogleWorkspaceApi } = require('../dist/mail/google-workspace-api');
   const { ConfiguredMail } = require('../dist/mail/mail');
   const { Config } = require('../dist/config');
   const { ServiceUnavailableException } = require('@nestjs/common');
@@ -1033,7 +1034,7 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
   const activeStatus=await active.json();
   assert.equal(activeStatus.provider,'postmark');
   assert.deepEqual(await connection.deliveryCredentials(),{provider:'postmark',settings:{from:input.sender,token:input.serverToken}});
-  await new ConfiguredMail(app.get(Config),connection,api,app.get(ResendApi)).send('dest@example.test','otp','123456');
+  await new ConfiguredMail(app.get(Config),connection,api,app.get(ResendApi),app.get(GoogleWorkspaceApi)).send('dest@example.test','otp','123456');
   assert.equal(sent.at(-1).to,'dest@example.test');
   assert.match(sent.at(-1).text,/123456/);
 
@@ -1055,6 +1056,7 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
 test('Resend administrativo: prueba explícita y alternancia conserva las dos credenciales', async (t) => {
   const { MailConnection } = require('../dist/mail/connection');
   const { ResendApi } = require('../dist/mail/resend-api');
+  const { GoogleWorkspaceApi } = require('../dist/mail/google-workspace-api');
   const { PostmarkApi } = require('../dist/mail/postmark-api');
   const { ConfiguredMail } = require('../dist/mail/mail');
   const { Config } = require('../dist/config');
@@ -1093,7 +1095,7 @@ test('Resend administrativo: prueba explícita y alternancia conserva las dos cr
   const activeStatus=await active.json();
   assert.equal(activeStatus.provider,'resend');
   assert.equal(activeStatus.verifiedAt,verified.verifiedAt);
-  await new ConfiguredMail(app.get(Config),connection,postmark,resend).send('test@example.test','otp','123456');
+  await new ConfiguredMail(app.get(Config),connection,postmark,resend,app.get(GoogleWorkspaceApi)).send('test@example.test','otp','123456');
   assert.match(sent.at(-1).text,/123456/);
   assert.deepEqual(await connection.deliveryCredentials(),{provider:'resend',settings:{from:input.sender,token:input.serverToken}});
 
@@ -1108,4 +1110,63 @@ test('Resend administrativo: prueba explícita y alternancia conserva las dos cr
   const pm=await (await call('/postmark')).json();
   assert.equal((await call('/postmark',{sender:pm.sender,enabled:false,revision:pm.revision})).status,200);
   assert.equal(await connection.deliveryCredentials(),null);
+});
+
+test('Google Workspace administrativo normaliza la contraseña de aplicación y activa un único proveedor', async (t) => {
+  const { MailConnection } = require('../dist/mail/connection');
+  const { GoogleWorkspaceApi } = require('../dist/mail/google-workspace-api');
+  const { PostmarkApi } = require('../dist/mail/postmark-api');
+  const { ResendApi } = require('../dist/mail/resend-api');
+  const { ConfiguredMail } = require('../dist/mail/mail');
+  const { Config } = require('../dist/config');
+  const { ServiceUnavailableException } = require('@nestjs/common');
+  const email='google-admin@example.test';
+  await app.get(Passwords).inviteAdmin(email);
+  assert.equal((await post('invitation/accept',{token:letter(email,'invite'),password})).status,204);
+  const tokens=await session(email),clientTokens=await session(await setup());
+  const root=base+'/admin';
+  const call=(path,body,headers=bearer(tokens.accessToken))=>fetch(root+path,{
+    method:body===undefined?'GET':'POST',
+    headers:{...headers,...(body===undefined?{}:{'content-type':'application/json'})},
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  });
+  const google=app.get(GoogleWorkspaceApi), postmark=app.get(PostmarkApi), resend=app.get(ResendApi), connection=app.get(MailConnection);
+  const verified=[],sent=[];
+  t.mock.method(google,'verify',async settings=>{
+    verified.push(settings);
+    if(settings.token==='invalidinvalidxx') throw new ServiceUnavailableException('MAIL_UNAVAILABLE');
+  });
+  t.mock.method(google,'send',async (settings,to,subject,text)=>{sent.push({settings,to,subject,text});});
+  t.mock.method(postmark,'verify',async()=>{});
+  const pm=await (await call('/postmark')).json();
+  assert.equal((await call('/postmark',{sender:pm.sender,enabled:true,revision:pm.revision})).status,200);
+  const appPassword='abcd efgh ijkl mnop';
+  const input={sender:'notifications@example.test',serverToken:appPassword,enabled:false,revision:null};
+  assert.equal((await call('/google',undefined,{})).status,401);
+  assert.equal((await call('/google',input,bearer(clientTokens.accessToken))).status,403);
+  assert.equal((await call('/google',{...input,serverToken:'short'})).status,400);
+  const saved=await call('/google',input);
+  assert.equal(saved.status,200);
+  const status=await saved.json();
+  assert.equal(status.provider,'postmark');
+  assert.equal(status.configured,true);
+  assert.ok(status.verifiedAt);
+  assert.ok(!JSON.stringify(status).includes('abcdefghijklmnop'));
+  assert.deepEqual(verified[0],{from:input.sender,token:'abcdefghijklmnop'});
+  assert.equal(sent.length,0);
+  assert.equal((await call('/google/test',{recipient:'test@example.test'})).status,200);
+  assert.equal(sent[0].to,'test@example.test');
+  const active=await call('/google',{sender:input.sender,enabled:true,revision:status.revision});
+  assert.equal(active.status,200);
+  const activeStatus=await active.json();
+  assert.equal(activeStatus.provider,'google');
+  assert.deepEqual(await connection.deliveryCredentials(),{provider:'google',settings:{from:input.sender,token:'abcdefghijklmnop'}});
+  await new ConfiguredMail(app.get(Config),connection,postmark,resend,google).send('test@example.test','otp','123456');
+  assert.match(sent.at(-1).text,/123456/);
+  assert.equal((await (await call('/postmark')).json()).provider,'google');
+  assert.equal((await (await call('/resend')).json()).provider,'google');
+  assert.equal((await call('/google',{...input,serverToken:'invalidinvalidxx',enabled:true,revision:activeStatus.revision})).status,503);
+  assert.equal((await connection.deliveryCredentials()).settings.token,'abcdefghijklmnop');
+  const delivery=await db.pool.query('SELECT provider FROM mail_delivery');
+  assert.deepEqual(delivery.rows,[{provider:'google'}]);
 });

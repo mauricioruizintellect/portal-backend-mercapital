@@ -660,3 +660,36 @@ test('Resend envía correo por REST con Bearer y controla el rechazo', async (t)
   assert.deepEqual(calls[0].body,{from:settings.from,to:['recipient@example.test'],subject:'Prueba',text:'Contenido'});
   await assert.rejects(api.send(settings,'recipient@example.test','Prueba','Contenido'),/MAIL_UNAVAILABLE/);
 });
+
+test('Google Workspace utiliza SMTP autenticado con STARTTLS, verifica y controla rechazos', async (t) => {
+  const nodemailer=require('nodemailer');
+  const { GoogleWorkspaceApi }=require('../dist/mail/google-workspace-api');
+  const options=[],messages=[];
+  let rejected=false;
+  let closed=0;
+  t.mock.method(nodemailer,'createTransport',config=>{
+    options.push(config);
+    return {
+      verify:async()=>true,
+      sendMail:async message=>{
+        messages.push(message);
+        return rejected?{accepted:[],rejected:[message.to]}:{accepted:[message.to],rejected:[]};
+      },
+      close:()=>{closed++;},
+    };
+  });
+  const api=new GoogleWorkspaceApi();
+  const settings={from:'notifications@example.test',token:'abcdefghijklmnop'};
+  await api.verify(settings);
+  await api.send(settings,'recipient@example.test','Prueba','Contenido');
+  assert.equal(options[0].host,'smtp.gmail.com');
+  assert.equal(options[0].port,587);
+  assert.equal(options[0].requireTLS,true);
+  assert.equal(options[0].secure,false);
+  assert.deepEqual(options[0].auth,{user:settings.from,pass:settings.token});
+  assert.equal(options[0].tls.minVersion,'TLSv1.2');
+  assert.deepEqual(messages[0],{from:settings.from,to:'recipient@example.test',subject:'Prueba',text:'Contenido'});
+  rejected=true;
+  await assert.rejects(api.send(settings,'recipient@example.test','Prueba','Contenido'),/MAIL_UNAVAILABLE/);
+  assert.equal(closed,3);
+});

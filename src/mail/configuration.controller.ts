@@ -61,3 +61,23 @@ export class ResendConfigurationController {
     return this.connection.test('resend', req.identity.user_id, input.recipient);
   }
 }
+
+@Roles('admin')
+@Controller('admin/google')
+export class GoogleWorkspaceConfigurationController {
+  constructor(private readonly connection: MailConnection) {}
+  @Get()
+  status() {
+    return this.connection.status('google');
+  }
+  @Post()
+  @HttpCode(200)
+  save(@Req() req: AuthRequest, @Body() input: ConfigurationInput) {
+    return this.connection.save('google', req.identity.user_id, input);
+  }
+  @Post('test')
+  @HttpCode(200)
+  async test(@Req() req: AuthRequest, @Body() input: TestInput) {
+    return this.connection.test('google', req.identity.user_id, input.recipient);
+  }
+}

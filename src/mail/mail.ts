@@ -6,6 +6,7 @@ import { Config, MailCredentials } from '../config';
 import { MailConnection } from './connection';
 import { PostmarkApi } from './postmark-api';
 import { ResendApi } from './resend-api';
+import { GoogleWorkspaceApi } from './google-workspace-api';
 
 export type MailKind = 'invite' | 'recover' | 'otp';
 export abstract class Mail {
@@ -66,6 +67,7 @@ export class ConfiguredMail extends Mail {
     private readonly connection: MailConnection,
     private readonly postmark: PostmarkApi,
     private readonly resend: ResendApi,
+    private readonly google: GoogleWorkspaceApi,
   ) {
     super();
   }
