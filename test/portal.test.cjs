@@ -1170,3 +1170,53 @@ test('Google Workspace administrativo normaliza la contraseña de aplicación y 
   const delivery=await db.pool.query('SELECT provider FROM mail_delivery');
   assert.deepEqual(delivery.rows,[{provider:'google'}]);
 });
+
+test('logotipo de correo: solo Admin puede cambiarlo, probarlo y restaurarlo con revisión vigente', async (t) => {
+  const { GoogleWorkspaceApi } = require('../dist/mail/google-workspace-api');
+  const email = 'logo-admin@example.test';
+  await app.get(Passwords).inviteAdmin(email);
+  assert.equal((await post('invitation/accept', { token: letter(email, 'invite'), password })).status, 204);
+  const tokens = await session(email);
+  const client = await session(await setup());
+  const root = base + '/admin/mail/logo';
+  const call = (body, headers = bearer(tokens.accessToken)) => fetch(root, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  assert.equal((await call(undefined, {})).status, 401);
+  assert.equal((await call(undefined, bearer(client.accessToken))).status, 403);
+  const original = await (await call()).json();
+  assert.equal(original.custom, false);
+  assert.equal(original.type, 'image/png');
+  const publicLogo = () => fetch(base + '/branding/logo');
+  const originalImage = await publicLogo();
+  assert.equal(originalImage.status, 200);
+  assert.equal(originalImage.headers.get('content-type'), 'image/png');
+  assert.equal(originalImage.headers.get('cache-control'), 'no-store');
+  assert.equal(Buffer.from(await originalImage.arrayBuffer()).toString('base64'), original.base64);
+  const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=';
+  assert.equal((await call({ base64, revision: original.revision }, bearer(client.accessToken))).status, 403);
+  assert.equal((await call({ base64: Buffer.from('<svg/>').toString('base64'), revision: original.revision })).status, 400);
+  const updated = await (await call({ base64, revision: original.revision })).json();
+  assert.equal(updated.custom, true);
+  assert.equal(updated.base64, base64);
+  assert.notEqual(updated.revision, original.revision);
+  assert.deepEqual(await (await call()).json(), updated);
+  assert.equal(Buffer.from(await (await publicLogo()).arrayBuffer()).toString('base64'), base64);
+  assert.equal((await call({ base64: null, revision: original.revision })).status, 409);
+  const google = app.get(GoogleWorkspaceApi);
+  const messages = [];
+  t.mock.method(google, 'send', async (_settings, to, subject, text, content) => { messages.push({ to, subject, text, content }); });
+  const testResponse = await fetch(base + '/admin/google/test', {
+    method: 'POST', headers: { ...bearer(tokens.accessToken), 'content-type': 'application/json' },
+    body: JSON.stringify({ recipient: 'test@example.test' }),
+  });
+  assert.equal(testResponse.status, 200);
+  assert.equal(messages[0].content.logo.bytes.toString('base64'), base64);
+  assert.match(messages[0].content.html, /Prueba de correo/);
+  const restored = await (await call({ base64: null, revision: updated.revision })).json();
+  assert.equal(restored.custom, false);
+  assert.equal(restored.base64, original.base64);
+  assert.equal(Buffer.from(await (await publicLogo()).arrayBuffer()).toString('base64'), original.base64);
+});

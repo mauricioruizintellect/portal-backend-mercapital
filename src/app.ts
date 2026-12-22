@@ -32,6 +32,8 @@ import {
   PostmarkConfigurationController,
   ResendConfigurationController,
   GoogleWorkspaceConfigurationController,
+  MailLogoController,
+  BrandingLogoController,
 } from './mail/configuration.controller';
 import { Sessions } from './sessions/sessions';
 import { AccessGuard, Public } from './sessions/http';
@@ -110,6 +112,8 @@ class ApiContract {
     PostmarkConfigurationController,
     ResendConfigurationController,
     GoogleWorkspaceConfigurationController,
+    MailLogoController,
+    BrandingLogoController,
     AdvisorController,
     AdvisorAdminController,
     RequestsController,
@@ -243,6 +247,8 @@ const domainCodes = new Set([
   'MAIL_CONFIG_INVALID',
   'MAIL_CONFIG_CHANGED',
   'MAIL_CONFIG_UNAVAILABLE',
+  'INVALID_MAIL_LOGO',
+  'MAIL_LOGO_CHANGED',
   'RATE_LIMIT',
   'IDEMPOTENCY_CONFLICT',
   'SUBMISSION_PENDING',
@@ -300,11 +306,14 @@ export async function buildApp() {
     exposedHeaders: ['X-Request-Id'],
   });
   const ordinaryJson = json({ limit: '16kb', strict: true });
+  const logoJson = json({ limit: '700kb', strict: true });
   const photoJson = json({ limit: '3mb', strict: true });
   app.use((req: Request, res: Response, next: NextFunction) => {
     const isPhotoUpload =
       req.method === 'POST' &&
       /^\/api\/v1\/admin\/advisors\/005[A-Za-z0-9]{15}\/photo$/.test(req.path);
+    if (req.method === 'POST' && req.path === '/api/v1/admin/mail/logo')
+      return logoJson(req, res, next);
     return (isPhotoUpload ? photoJson : ordinaryJson)(req, res, next);
   });
   app.setGlobalPrefix('api/v1');
