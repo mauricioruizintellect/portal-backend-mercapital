@@ -32,6 +32,7 @@ services:
       WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:5173}
       MAIL_PROVIDER: mock
       SALESFORCE_PROVIDER: mock
+      SALESFORCE_ADMIN_PROVIDER: ${SALESFORCE_ADMIN_PROVIDER:-mock}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-3000}:3000"
     networks: [web, data]
