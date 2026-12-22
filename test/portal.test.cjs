@@ -984,7 +984,8 @@ test('directorio administrativo de asesores: ficha local, foto y permisos', asyn
 
 test('Postmark administrativo: configuración cifrada, modo de envío y prueba explícita', async (t) => {
   const { PostmarkApi } = require('../dist/mail/postmark-api');
-  const { PostmarkConnection } = require('../dist/mail/connection');
+  const { MailConnection } = require('../dist/mail/connection');
+  const { ResendApi } = require('../dist/mail/resend-api');
   const { ConfiguredMail } = require('../dist/mail/mail');
   const { Config } = require('../dist/config');
   const { ServiceUnavailableException } = require('@nestjs/common');
@@ -1000,7 +1001,7 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
   });
   assert.equal((await call('',undefined,{})).status,401);
   assert.equal((await call('',undefined,bearer(clientTokens.accessToken))).status,403);
-  const api=app.get(PostmarkApi), connection=app.get(PostmarkConnection);
+  const api=app.get(PostmarkApi), connection=app.get(MailConnection);
   const verified=[], sent=[];
   t.mock.method(api,'verify',async token=>{
     verified.push(token);
@@ -1017,7 +1018,7 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
   assert.ok(!JSON.stringify(status).includes(input.serverToken));
   assert.equal(await connection.deliveryCredentials(),null);
   assert.equal(sent.length,0);
-  const encrypted=(await db.pool.query('SELECT ciphertext,iv,auth_tag FROM postmark_connection')).rows[0];
+  const encrypted=(await db.pool.query("SELECT ciphertext,iv,auth_tag FROM mail_connections WHERE provider='postmark'")).rows[0];
   assert.ok(!encrypted.ciphertext.includes(Buffer.from(input.serverToken)));
   assert.equal(encrypted.iv.length,12);
   assert.equal(encrypted.auth_tag.length,16);
@@ -1031,15 +1032,15 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
   assert.equal(active.status,200);
   const activeStatus=await active.json();
   assert.equal(activeStatus.provider,'postmark');
-  assert.deepEqual(await connection.deliveryCredentials(),{from:input.sender,token:input.serverToken});
-  await new ConfiguredMail(app.get(Config),connection,api).send('dest@example.test','otp','123456');
+  assert.deepEqual(await connection.deliveryCredentials(),{provider:'postmark',settings:{from:input.sender,token:input.serverToken}});
+  await new ConfiguredMail(app.get(Config),connection,api,app.get(ResendApi)).send('dest@example.test','otp','123456');
   assert.equal(sent.at(-1).to,'dest@example.test');
   assert.match(sent.at(-1).text,/123456/);
 
   const invalid=await call('',{...input,serverToken:'invalid',enabled:true,revision:activeStatus.revision});
   assert.equal(invalid.status,503);
   assert.equal((await (await call()).json()).revision,activeStatus.revision);
-  assert.equal((await connection.deliveryCredentials()).token,input.serverToken);
+  assert.equal((await connection.deliveryCredentials()).settings.token,input.serverToken);
   assert.equal((await call('',input)).status,409);
   const config=app.get(Config);
   const old=config.production;
@@ -1048,5 +1049,63 @@ test('Postmark administrativo: configuración cifrada, modo de envío y prueba e
     assert.equal((await call('',{sender:input.sender,enabled:false,revision:activeStatus.revision})).status,400);
   }finally{config.production=old;}
   assert.equal((await call('',{sender:input.sender,enabled:false,revision:activeStatus.revision})).status,200);
+  assert.equal(await connection.deliveryCredentials(),null);
+});
+
+test('Resend administrativo: prueba explícita y alternancia conserva las dos credenciales', async (t) => {
+  const { MailConnection } = require('../dist/mail/connection');
+  const { ResendApi } = require('../dist/mail/resend-api');
+  const { PostmarkApi } = require('../dist/mail/postmark-api');
+  const { ConfiguredMail } = require('../dist/mail/mail');
+  const { Config } = require('../dist/config');
+  const email='resend-admin@example.test';
+  await app.get(Passwords).inviteAdmin(email);
+  assert.equal((await post('invitation/accept',{token:letter(email,'invite'),password})).status,204);
+  const adminTokens=await session(email),clientTokens=await session(await setup());
+  const root=base+'/admin';
+  const call=(path,body,headers=bearer(adminTokens.accessToken))=>fetch(root+path,{
+    method:body===undefined?'GET':'POST',
+    headers:{...headers,...(body===undefined?{}:{'content-type':'application/json'})},
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  });
+  const resend=app.get(ResendApi), postmark=app.get(PostmarkApi), connection=app.get(MailConnection);
+  const sent=[];
+  t.mock.method(resend,'send',async (settings,to,subject,text)=>{sent.push({settings,to,subject,text});});
+  t.mock.method(postmark,'verify',async()=>{});
+  assert.equal((await call('/resend',undefined,{})).status,401);
+  assert.equal((await call('/resend',undefined,bearer(clientTokens.accessToken))).status,403);
+  const input={sender:'onboarding@resend.dev',serverToken:'re_fixture-secret',enabled:false,revision:null};
+  const saved=await call('/resend',input);
+  assert.equal(saved.status,200);
+  const status=await saved.json();
+  assert.equal(status.provider,'mock');
+  assert.equal(status.verifiedAt,null);
+  assert.ok(!JSON.stringify(status).includes(input.serverToken));
+  assert.equal(sent.length,0);
+  assert.equal((await call('/resend/test',{recipient:'test@example.test'})).status,200);
+  assert.equal(sent.length,1);
+  const verified=await (await call('/resend')).json();
+  assert.ok(verified.verifiedAt);
+  assert.equal(sent[0].settings.token,input.serverToken);
+  assert.equal(sent[0].to,'test@example.test');
+  const active=await call('/resend',{sender:input.sender,enabled:true,revision:status.revision});
+  assert.equal(active.status,200);
+  const activeStatus=await active.json();
+  assert.equal(activeStatus.provider,'resend');
+  assert.equal(activeStatus.verifiedAt,verified.verifiedAt);
+  await new ConfiguredMail(app.get(Config),connection,postmark,resend).send('test@example.test','otp','123456');
+  assert.match(sent.at(-1).text,/123456/);
+  assert.deepEqual(await connection.deliveryCredentials(),{provider:'resend',settings:{from:input.sender,token:input.serverToken}});
+
+  const postmarkStatus=await (await call('/postmark')).json();
+  assert.equal(postmarkStatus.configured,true);
+  assert.equal(postmarkStatus.provider,'resend');
+  assert.equal((await call('/postmark',{sender:postmarkStatus.sender,enabled:true,revision:postmarkStatus.revision})).status,200);
+  const retained=await (await call('/resend')).json();
+  assert.equal(retained.configured,true);
+  assert.equal(retained.provider,'postmark');
+  assert.equal(retained.verifiedAt,verified.verifiedAt);
+  const pm=await (await call('/postmark')).json();
+  assert.equal((await call('/postmark',{sender:pm.sender,enabled:false,revision:pm.revision})).status,200);
   assert.equal(await connection.deliveryCredentials(),null);
 });

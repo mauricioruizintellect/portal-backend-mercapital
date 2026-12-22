@@ -1,5 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { PostmarkCredentials } from '../config';
+import { MailCredentials } from '../config';
 
 const unavailable = () => new ServiceUnavailableException('MAIL_UNAVAILABLE');
 
@@ -24,7 +24,7 @@ export class PostmarkApi {
     }
   }
 
-  async send(settings: PostmarkCredentials, to: string, subject: string, text: string) {
+  async send(settings: MailCredentials, to: string, subject: string, text: string) {
     try {
       const response = await fetch('https://api.postmarkapp.com/email', {
         method: 'POST',

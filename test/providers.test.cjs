@@ -644,3 +644,19 @@ test('transporte Salesforce conserva el origen asociado al token durante la rota
   assert.equal(calls[1].options.headers.Authorization,'Bearer fixture-token');
   assert.ok(calls[2].url.startsWith('https://second.my.salesforce.com/'));
 });
+
+test('Resend envía correo por REST con Bearer y controla el rechazo', async (t) => {
+  const { ResendApi } = require('../dist/mail/resend-api');
+  const calls=[];
+  t.mock.method(global,'fetch',async (url,init)=>{
+    calls.push({url,headers:init.headers,body:JSON.parse(init.body)});
+    return calls.length===1?asJson({id:'fixture-message'}):asJson({message:'rejected'},403);
+  });
+  const api=new ResendApi();
+  const settings={from:'onboarding@resend.dev',token:'re_fixture'};
+  await api.send(settings,'recipient@example.test','Prueba','Contenido');
+  assert.equal(calls[0].url,'https://api.resend.com/emails');
+  assert.equal(calls[0].headers.Authorization,'Bearer re_fixture');
+  assert.deepEqual(calls[0].body,{from:settings.from,to:['recipient@example.test'],subject:'Prueba',text:'Contenido'});
+  await assert.rejects(api.send(settings,'recipient@example.test','Prueba','Contenido'),/MAIL_UNAVAILABLE/);
+});

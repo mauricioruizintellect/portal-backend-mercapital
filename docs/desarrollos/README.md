@@ -37,3 +37,5 @@ Cada ficha recoge el alcance de una entrega, las pruebas ejecutadas y los pendie
 [Administración de asesores y catálogos Salesforce](2026-12-21-administracion-asesores.md): catálogo de cuentas y propietarios mediante REST SOQL, ficha local editable y fotografías desde Admin.
 
 [Configuración administrativa de Postmark](2026-12-22-configuracion-postmark-admin.md): credenciales cifradas, comprobación de token, modo operativo y prueba explícita desde Admin.
+
+[Proveedor Resend](2026-12-22-resend-proveedor-correo.md): selección del proveedor, conservación de credenciales Postmark y prueba explícita de envío.

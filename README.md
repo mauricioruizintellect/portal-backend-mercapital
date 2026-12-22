@@ -57,6 +57,8 @@ Los mensajes del proveedor simulado se guardan dentro del contenedor con permiso
 
 Para probar envíos mediante Postmark, establecer `MAIL_PROVIDER=postmark`, `POSTMARK_TOKEN` (token privado del servidor) y `MAIL_FROM` (remitente confirmado) en el mismo archivo privado de variables utilizado por Compose. Recrear solo el backend, conservando PostgreSQL. El token especial `POSTMARK_API_TEST` verifica la solicitud sin entregar mensajes; un token de un servidor de envío real permite comprobar la recepción en un buzón autorizado. [Postmark: pruebas de API](https://postmarkapp.com/developer/user-guide/send-email-with-api/send-a-single-email).
 
+Resend también está disponible mediante la pantalla de administración o como bootstrap con `MAIL_PROVIDER=resend`, `RESEND_API_KEY` y `RESEND_FROM`. Durante pruebas con `onboarding@resend.dev`, el destinatario debe corresponder al correo de la cuenta Resend. Para otros destinatarios, verificar el dominio remitente. La API Key solo necesita permisos de envío.
+
 Para la futura producción se utilizará `DEPLOYMENT_TARGET=docker`, `DATABASE_URL` con host `database`, un origen web HTTPS y `TRUSTED_PROXY_IP` con la dirección exacta del proxy frontal. El Dockerfile deja los secretos para la configuración en tiempo de ejecución. Consulta [la guía de operación](ops/OPERACION.md).
 
 ## Componentes y dependencias

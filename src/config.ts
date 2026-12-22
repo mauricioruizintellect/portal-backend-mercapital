@@ -28,7 +28,9 @@ function origin(raw: string, production: boolean): string {
   return url.origin;
 }
 
-export interface PostmarkCredentials {
+export type MailProvider = 'postmark' | 'resend';
+export type MailMode = MailProvider | 'mock';
+export interface MailCredentials {
   token: string;
   from: string;
 }
@@ -69,19 +71,27 @@ export class Config {
     .split(',')
     .map((v) => origin(v.trim(), this.production));
   readonly port = Number(process.env.PORT ?? 3000);
-  readonly mail = choice('MAIL_PROVIDER', ['mock', 'postmark'] as const);
+  readonly mail = choice('MAIL_PROVIDER', ['mock', 'postmark', 'resend'] as const);
   readonly salesforce = choice('SALESFORCE_PROVIDER', ['mock', 'real'] as const);
   readonly salesforceAdmin = process.env.SALESFORCE_ADMIN_PROVIDER
     ? choice('SALESFORCE_ADMIN_PROVIDER', ['mock', 'real'] as const)
     : this.salesforce;
   readonly mailConfigKey = process.env.MAIL_CONFIG_ENCRYPTION_KEY?.trim() || null;
-  readonly postmark: PostmarkCredentials | null =
+  readonly postmark: MailCredentials | null =
     (this.mail === 'postmark' &&
       (!this.mailConfigKey ||
         process.env.POSTMARK_TOKEN?.trim() ||
         process.env.MAIL_FROM?.trim())) ||
     (process.env.POSTMARK_TOKEN?.trim() && process.env.MAIL_FROM?.trim())
       ? { token: required('POSTMARK_TOKEN'), from: required('MAIL_FROM') }
+      : null;
+  readonly resend: MailCredentials | null =
+    (this.mail === 'resend' &&
+      (!this.mailConfigKey ||
+        process.env.RESEND_API_KEY?.trim() ||
+        process.env.RESEND_FROM?.trim())) ||
+    (process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM?.trim())
+      ? { token: required('RESEND_API_KEY'), from: required('RESEND_FROM') }
       : null;
   readonly sfConfigKey = process.env.SF_CONFIG_ENCRYPTION_KEY?.trim() || null;
   readonly sf: SalesforceCredentials | null =
@@ -121,6 +131,7 @@ export class Config {
     )
       throw new Error('Proveedor simulado');
     if (this.postmark && !isEmail(this.postmark.from)) throw new Error('MAIL_FROM');
+    if (this.resend && !isEmail(this.resend.from)) throw new Error('RESEND_FROM');
     if (
       this.mailConfigKey &&
       (!/^[0-9a-f]{64}$/i.test(this.mailConfigKey) ||

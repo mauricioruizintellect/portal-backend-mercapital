@@ -25,8 +25,12 @@ import { Passwords } from './auth/passwords';
 import { Limits } from './auth/limits';
 import { Mail, ConfiguredMail } from './mail/mail';
 import { PostmarkApi } from './mail/postmark-api';
-import { PostmarkConnection } from './mail/connection';
-import { PostmarkConfigurationController } from './mail/configuration.controller';
+import { MailConnection } from './mail/connection';
+import { ResendApi } from './mail/resend-api';
+import {
+  PostmarkConfigurationController,
+  ResendConfigurationController,
+} from './mail/configuration.controller';
 import { Sessions } from './sessions/sessions';
 import { AccessGuard, Public } from './sessions/http';
 import { AccountsController } from './authorization/controller';
@@ -102,6 +106,7 @@ class ApiContract {
     ActivationController,
     SalesforceConfigurationController,
     PostmarkConfigurationController,
+    ResendConfigurationController,
     AdvisorController,
     AdvisorAdminController,
     RequestsController,
@@ -124,7 +129,8 @@ class ApiContract {
     SalesforceTransport,
     SalesforceConnection,
     PostmarkApi,
-    PostmarkConnection,
+    MailConnection,
+    ResendApi,
     Submissions,
     Advisors,
     {
@@ -147,9 +153,13 @@ class ApiContract {
     },
     {
       provide: Mail,
-      inject: [Config, PostmarkConnection, PostmarkApi],
-      useFactory: (c: Config, connection: PostmarkConnection, api: PostmarkApi) =>
-        new ConfiguredMail(c, connection, api),
+      inject: [Config, MailConnection, PostmarkApi, ResendApi],
+      useFactory: (
+        c: Config,
+        connection: MailConnection,
+        postmark: PostmarkApi,
+        resend: ResendApi,
+      ) => new ConfiguredMail(c, connection, postmark, resend),
     },
     {
       provide: PortfolioSource,
