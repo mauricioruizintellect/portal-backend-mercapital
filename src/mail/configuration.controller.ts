@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, StreamableFile } from '@nestjs/common';
 import {
   IsBoolean,
   IsEmail,
@@ -9,8 +9,8 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { AuthRequest, Roles } from '../sessions/http';
-import { MailConnection } from './connection';
+import { AuthRequest, Public, Roles } from '../sessions/http';
+import { MailConnection, mailLogoLimit } from './connection';
 
 class ConfigurationInput {
   @IsEmail() @MaxLength(254) sender!: string;
@@ -79,5 +79,46 @@ export class GoogleWorkspaceConfigurationController {
   @HttpCode(200)
   async test(@Req() req: AuthRequest, @Body() input: TestInput) {
     return this.connection.test('google', req.identity.user_id, input.recipient);
+  }
+}
+
+class MailLogoInput {
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  @MaxLength(Math.ceil(mailLogoLimit / 3) * 4)
+  base64!: string | null;
+  @IsUUID() revision!: string;
+}
+
+@Roles('admin')
+@Controller('admin/mail/logo')
+export class MailLogoController {
+  constructor(private readonly connection: MailConnection) {}
+
+  @Get()
+  status() {
+    return this.connection.logoStatus();
+  }
+
+  @Post()
+  @HttpCode(200)
+  save(@Req() req: AuthRequest, @Body() input: MailLogoInput) {
+    return this.connection.saveLogo(req.identity.user_id, input.base64, input.revision);
+  }
+}
+
+@Controller('branding/logo')
+export class BrandingLogoController {
+  constructor(private readonly connection: MailConnection) {}
+
+  @Public()
+  @Get()
+  async logo() {
+    const logo = await this.connection.logo();
+    return new StreamableFile(logo.bytes, {
+      type: logo.type,
+      disposition: 'inline',
+      length: logo.bytes.length,
+    });
   }
 }

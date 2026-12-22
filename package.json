@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"require('node:fs').cpSync('src/mail/templates', 'dist/mail/templates', {recursive:true})\"",
     "typecheck": "tsc --noEmit",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "admin": "node --env-file-if-exists=.env dist/admin.js",

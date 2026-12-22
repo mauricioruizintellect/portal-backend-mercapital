@@ -3763,6 +3763,193 @@
         }
       }
     },
+    "/branding/logo": {
+      "get": {
+        "summary": "Obtener el logotipo institucional del portal",
+        "operationId": "brandingLogo",
+        "description": "Imagen pública PNG o JPEG, compartida con los correos. Respuesta sin almacenamiento en caché.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Logotipo institucional",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Configuración no disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/mail/logo": {
+      "get": {
+        "summary": "Consultar el logotipo de correo",
+        "operationId": "adminMailLogoStatus",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailLogoConfiguration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Perfil no autorizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Configuración no disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Cambiar o restaurar el logotipo de correo",
+        "operationId": "adminMailLogoSave",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "webAccess": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailLogoInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailLogoConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Imagen inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Perfil no autorizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Logotipo modificado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Carga demasiado grande",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Configuración no disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/postmark": {
       "get": {
         "summary": "Consultar configuración de correo",
@@ -6346,6 +6533,56 @@
           "revision",
           "verifiedAt"
         ]
+      },
+      "MailLogoConfiguration": {
+        "type": "object",
+        "required": [
+          "base64",
+          "type",
+          "custom",
+          "revision"
+        ],
+        "properties": {
+          "base64": {
+            "type": "string",
+            "format": "byte"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg"
+            ]
+          },
+          "custom": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "MailLogoInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "base64",
+          "revision"
+        ],
+        "properties": {
+          "base64": {
+            "type": "string",
+            "format": "byte",
+            "nullable": true,
+            "maxLength": 699052,
+            "description": "Imagen de hasta 512 KB o null para restaurar el logotipo original."
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "PostmarkConfigurationInput": {
         "type": "object",

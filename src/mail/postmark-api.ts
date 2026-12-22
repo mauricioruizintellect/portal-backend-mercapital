@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { MailCredentials } from '../config';
+import { HtmlMail, logoCid, logoFilename } from './content';
 
 const unavailable = () => new ServiceUnavailableException('MAIL_UNAVAILABLE');
 
@@ -17,14 +18,25 @@ export class PostmarkApi {
         throw unavailable();
       }
       const data = await response.json();
-      if (typeof data.ID !== 'number' || !Number.isSafeInteger(data.ID) || data.ID < 1)
+      if (
+        typeof data.ID !== 'number' ||
+        !Number.isSafeInteger(data.ID) ||
+        data.ID < 1 ||
+        data.TrackOpens === true
+      )
         throw unavailable();
     } catch {
       throw unavailable();
     }
   }
 
-  async send(settings: MailCredentials, to: string, subject: string, text: string) {
+  async send(
+    settings: MailCredentials,
+    to: string,
+    subject: string,
+    text: string,
+    content?: HtmlMail,
+  ) {
     try {
       const response = await fetch('https://api.postmarkapp.com/email', {
         method: 'POST',
@@ -40,6 +52,17 @@ export class PostmarkApi {
           To: to,
           Subject: subject,
           TextBody: text,
+          ...(content && {
+            HtmlBody: content.html,
+            Attachments: [
+              {
+                Name: logoFilename(content.logo),
+                Content: content.logo.bytes.toString('base64'),
+                ContentType: content.logo.type,
+                ContentID: 'cid:' + logoCid,
+              },
+            ],
+          }),
           TrackOpens: false,
           TrackLinks: 'None',
           MessageStream: 'outbound',

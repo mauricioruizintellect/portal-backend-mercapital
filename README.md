@@ -27,7 +27,7 @@ npm run admin -- invite demo@example.test DEMO-A
 curl --fail http://127.0.0.1:3000/api/v1/health
 ```
 
-En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un archivo privado de `.dev-mail/` con destinatario, propósito y valor. Abrir el mensaje de invitación localmente y usar su valor con `POST /auth/invitation/accept`. Después, usar `POST /auth/login` y verificar el código del siguiente mensaje. `DEMO-A` dispone de un corte y tres posiciones ficticias. Una cuenta autorizada sin corte devuelve 404. El contrato descargable de desarrollo se encuentra en `http://127.0.0.1:3000/api/v1/openapi.json`.
+En modo de desarrollo, el proveedor de correo guarda cada mensaje ficticio en un archivo privado de `.dev-mail/` con destinatario, propósito, valor y las versiones HTML y texto plano, junto con el logotipo incorporado. Abrir el mensaje de invitación localmente y usar su valor con `POST /auth/invitation/accept`. Después, usar `POST /auth/login` y verificar el código del siguiente mensaje. `DEMO-A` dispone de un corte y tres posiciones ficticias. Una cuenta autorizada sin corte devuelve 404. El contrato descargable de desarrollo se encuentra en `http://127.0.0.1:3000/api/v1/openapi.json`.
 
 ## Backend en Docker (desarrollo local)
 
@@ -59,7 +59,7 @@ Para probar envíos mediante Postmark, establecer `MAIL_PROVIDER=postmark`, `POS
 
 Resend también está disponible mediante la pantalla de administración o como bootstrap con `MAIL_PROVIDER=resend`, `RESEND_API_KEY` y `RESEND_FROM`. Durante pruebas con `onboarding@resend.dev`, el destinatario debe corresponder al correo de la cuenta Resend. Para otros destinatarios, verificar el dominio remitente. La API Key solo necesita permisos de envío.
 
-Google Workspace permite envío directo con `MAIL_PROVIDER=google`, `GOOGLE_SMTP_USER` y `GOOGLE_SMTP_APP_PASSWORD`, o desde Configuración de correo. Se usa el mismo correo como usuario y remitente, una contraseña de aplicación de 16 caracteres, SMTP `smtp.gmail.com:587` con STARTTLS obligatorio. Los tres proveedores conservan sus credenciales independientemente y se usa únicamente el que esté activo.
+Google Workspace permite envío directo con `MAIL_PROVIDER=google`, `GOOGLE_SMTP_USER` y `GOOGLE_SMTP_APP_PASSWORD`, o desde Configuración de correo. Se usa el mismo correo como usuario y remitente, una contraseña de aplicación de 16 caracteres, SMTP `smtp.gmail.com:587` con STARTTLS obligatorio. Los tres proveedores conservan sus credenciales independientemente y se usa únicamente el que esté activo. El portal y las cuatro plantillas comparten el logotipo institucional configurable desde Administración → Configuración → Logotipo. Ver [plantillas y variables](docs/plantillas-correo/README.md).
 
 Para la futura producción se utilizará `DEPLOYMENT_TARGET=docker`, `DATABASE_URL` con host `database`, un origen web HTTPS y `TRUSTED_PROXY_IP` con la dirección exacta del proxy frontal. El Dockerfile deja los secretos para la configuración en tiempo de ejecución. Consulta [la guía de operación](ops/OPERACION.md).
 

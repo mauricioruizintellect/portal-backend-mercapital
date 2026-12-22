@@ -1,6 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import { MailCredentials } from '../config';
+import { HtmlMail, logoCid, logoFilename } from './content';
 
 const unavailable = () => new ServiceUnavailableException('MAIL_UNAVAILABLE');
 
@@ -32,10 +33,32 @@ export class GoogleWorkspaceApi {
     }
   }
 
-  async send(settings: MailCredentials, to: string, subject: string, text: string) {
+  async send(
+    settings: MailCredentials,
+    to: string,
+    subject: string,
+    text: string,
+    content?: HtmlMail,
+  ) {
     const transport = this.transport(settings);
     try {
-      const result = await transport.sendMail({ from: settings.from, to, subject, text });
+      const result = await transport.sendMail({
+        from: settings.from,
+        to,
+        subject,
+        text,
+        ...(content && {
+          html: content.html,
+          attachments: [
+            {
+              filename: logoFilename(content.logo),
+              content: content.logo.bytes,
+              contentType: content.logo.type,
+              cid: logoCid,
+            },
+          ],
+        }),
+      });
       if (
         !result.accepted.some((address) => String(address).toLowerCase() === to.toLowerCase()) ||
         result.rejected.length !== 0

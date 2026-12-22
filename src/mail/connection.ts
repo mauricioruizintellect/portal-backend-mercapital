@@ -13,6 +13,15 @@ import { PostmarkApi } from './postmark-api';
 import { ResendApi } from './resend-api';
 import { GoogleWorkspaceApi } from './google-workspace-api';
 import { Limits } from '../auth/limits';
+import { defaultLogo, ImageType, mailContent } from './content';
+import { photoType } from '../advisors/photo';
+
+export const mailLogoLimit = 512 * 1024;
+interface StoredLogo {
+  logo: Buffer | null;
+  content_type: ImageType | null;
+  revision: string;
+}
 
 interface StoredConnection {
   provider: MailProvider;
@@ -193,17 +202,63 @@ export class MailConnection {
     });
   }
 
+  async logo() {
+    const result = await this.db.pool.query<StoredLogo>(
+      'SELECT logo,content_type,revision FROM mail_branding WHERE id=1',
+    );
+    const row = result.rows[0];
+    if (!row) throw unavailable();
+    return {
+      ...(row.logo && row.content_type ? { bytes: row.logo, type: row.content_type } : defaultLogo),
+      custom: row.logo !== null,
+      revision: row.revision,
+    };
+  }
+
+  async logoStatus() {
+    const { bytes, ...logo } = await this.logo();
+    return { ...logo, base64: bytes.toString('base64') };
+  }
+
+  async saveLogo(adminId: string, base64: string | null, revision: string) {
+    let bytes: Buffer | null = null;
+    let type: ImageType | null = null;
+    if (base64 !== null) {
+      try {
+        bytes = Buffer.from(base64, 'base64');
+        if (bytes.length > mailLogoLimit || bytes.toString('base64') !== base64) throw Error();
+        type = photoType(bytes);
+      } catch {
+        throw new BadRequestException('INVALID_MAIL_LOGO');
+      }
+    }
+    const row = await this.db.transaction(async (client) => {
+      const result = await client.query<StoredLogo>(
+        `UPDATE mail_branding SET logo=$1,content_type=$2,updated_by=$3,
+         revision=gen_random_uuid(),updated_at=now() WHERE id=1 AND revision=$4
+         RETURNING logo,content_type,revision`,
+        [bytes, type, adminId, revision],
+      );
+      const saved = result.rows[0];
+      if (!saved) throw new ConflictException('MAIL_LOGO_CHANGED');
+      await audit(client, 'mail.logo_updated', adminId);
+      return saved;
+    });
+    return {
+      base64: (row.logo ?? defaultLogo.bytes).toString('base64'),
+      type: row.content_type ?? defaultLogo.type,
+      custom: row.logo !== null,
+      revision: row.revision,
+    };
+  }
+
   async test(provider: MailProvider, adminId: string, recipient: string) {
     await this.limits.check(provider + '-test', 'account', adminId);
     const row = await this.stored(provider);
     const settings = this.credentials(provider, row);
     if (!settings) throw new ServiceUnavailableException('MAIL_NOT_CONFIGURED');
-    await this[provider].send(
-      settings,
-      recipient.trim(),
-      'MERCAPITAL | Prueba de correo',
-      'Este mensaje comprueba la configuración del correo del portal MERCAPITAL.',
-    );
+    const content = mailContent('test', '', this.config.origins[0]!, await this.logo());
+    await this[provider].send(settings, recipient.trim(), content.subject, content.text, content);
     if (row)
       await this.db.pool.query(
         'UPDATE mail_connections SET verified_at=now() WHERE provider=$1 AND revision=$2',

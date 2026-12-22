@@ -8,18 +8,34 @@ import { PostmarkApi } from './postmark-api';
 import { ResendApi } from './resend-api';
 import { GoogleWorkspaceApi } from './google-workspace-api';
 
-export type MailKind = 'invite' | 'recover' | 'otp';
+import { HtmlMail, MailKind, mailContent } from './content';
+export type { MailKind } from './content';
 export abstract class Mail {
   abstract send(to: string, kind: MailKind, value: string): Promise<void>;
 }
 @Injectable()
 export class MockMail extends Mail {
   // El buzón privado de desarrollo permite probar desde otro proceso sin volcar secretos al log.
-  async send(to: string, kind: MailKind, value: string) {
+  async send(
+    to: string,
+    kind: MailKind,
+    value: string,
+    content?: HtmlMail & { subject: string; text: string },
+  ) {
     await mkdir('.dev-mail', { recursive: true, mode: 0o700 });
     await writeFile(
       join('.dev-mail', randomUUID() + '.json'),
-      JSON.stringify({ to, kind, value }),
+      JSON.stringify({
+        to,
+        kind,
+        value,
+        ...(content && {
+          subject: content.subject,
+          text: content.text,
+          html: content.html,
+          logo: { type: content.logo.type, base64: content.logo.bytes.toString('base64') },
+        }),
+      }),
       { mode: 0o600, flag: 'wx' },
     );
   }
@@ -37,27 +53,9 @@ export class PostmarkMail extends Mail {
     await this.sendConfigured(this.config.postmark, to, kind, value);
   }
   async sendConfigured(settings: MailCredentials, to: string, kind: MailKind, value: string) {
-    const { subject, body } = mailContent(this.config, kind, value);
-    await this.api.send(settings, to, subject, body);
+    const content = mailContent(kind, value, this.config.origins[0]!);
+    await this.api.send(settings, to, content.subject, content.text, content);
   }
-}
-
-function mailContent(config: Config, kind: MailKind, value: string) {
-  const subject = {
-    invite: 'Activa tu acceso a MERCAPITAL',
-    recover: 'Recupera tu acceso a MERCAPITAL',
-    otp: 'Verifica tu acceso a MERCAPITAL',
-  }[kind];
-  const body =
-    kind === 'otp'
-      ? 'Tu código de verificación es ' + value + '. Vence en 5 minutos.'
-      : 'Establece tu contraseña desde este enlace de un solo uso (30 minutos):\n' +
-        config.origins[0] +
-        '/auth/' +
-        kind +
-        '#token=' +
-        value;
-  return { subject, body };
 }
 
 export class ConfiguredMail extends Mail {
@@ -73,8 +71,14 @@ export class ConfiguredMail extends Mail {
   }
   async send(to: string, kind: MailKind, value: string) {
     const delivery = await this.connection.deliveryCredentials();
-    if (!delivery) return this.mock.send(to, kind, value);
-    const { subject, body } = mailContent(this.config, kind, value);
-    await this[delivery.provider].send(delivery.settings, to, subject, body);
+    const content = mailContent(kind, value, this.config.origins[0]!, await this.connection.logo());
+    if (!delivery) return this.mock.send(to, kind, value, content);
+    await this[delivery.provider].send(
+      delivery.settings,
+      to,
+      content.subject,
+      content.text,
+      content,
+    );
   }
 }
