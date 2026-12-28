@@ -36,8 +36,24 @@ export class RequestsController {
     private readonly submissions: Submissions,
   ) {}
   @Get()
-  list(@Req() req: AuthRequest, @Param() params: AccountParams, @Query() query: RequestPage) {
-    return this.submissions.list(req.identity, params.accountId, query.after);
+  async list(
+    @Req() req: AuthRequest,
+    @Param() params: AccountParams,
+    @Query() query: RequestPage,
+  ) {
+    const result = await this.submissions.list(req.identity, params.accountId, query.after);
+    const caseSummaries = await this.source.caseSummaries(
+      result.requests.map((item) => item.requestId),
+    );
+    return {
+      ...result,
+      requests: result.requests.map((item) => ({
+        ...item,
+        caseNumber: caseSummaries[item.requestId]?.caseNumber ?? null,
+        subject: caseSummaries[item.requestId]?.subject ?? null,
+        status: caseSummaries[item.requestId]?.status ?? null,
+      })),
+    };
   }
 
   @Get('options')
@@ -77,6 +93,12 @@ export class RequestsController {
         if (body.orderIds.some((id) => !allowed.has(id))) throw new BadRequestException();
       },
     );
-    return { requestId: id };
+    const summary = (await this.source.caseSummaries([id]))[id];
+    return {
+      requestId: id,
+      caseNumber: summary?.caseNumber ?? null,
+      subject: summary?.subject ?? null,
+      status: summary?.status ?? null,
+    };
   }
 }

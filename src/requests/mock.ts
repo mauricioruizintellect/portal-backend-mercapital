@@ -1,6 +1,22 @@
-import { NewServiceRequest, RequestOptions, RequestSource, typeOptions } from './service-requests';
+import type { CaseSummaryLookup } from './service-requests';
+import {
+  NewServiceRequest,
+  RequestOptions,
+  RequestSource,
+  typeOptions,
+} from './service-requests';
 export class MockRequests extends RequestSource {
-  private readonly cases = new Map<string, { account: string; user: string; key: string }>();
+  private readonly cases = new Map<
+    string,
+    {
+      account: string;
+      user: string;
+      key: string;
+      caseNumber: string;
+      subject: string;
+      status: string;
+    }
+  >();
   async create(
     account: string,
     user: string,
@@ -9,13 +25,34 @@ export class MockRequests extends RequestSource {
   ): Promise<string> {
     const existing = await this.reconcile(account, user, key);
     if (existing) return existing;
-    const id = '500' + String(this.cases.size + 1).padStart(12, '0') + 'AAA';
+    const index = this.cases.size + 1;
+    const id = '500' + String(index).padStart(12, '0') + 'AAA';
     this.cases.set(id, {
       account,
       user,
       key,
+      caseNumber: String(index).padStart(8, '0'),
+      subject: body.requestType,
+      status: 'En revisión',
     });
     return id;
+  }
+  async caseSummaries(requestIds: string[]): Promise<CaseSummaryLookup> {
+    return Object.fromEntries(
+      requestIds.map((requestId) => {
+        const record = this.cases.get(requestId);
+        return [
+          requestId,
+          record
+            ? {
+                caseNumber: record.caseNumber,
+                subject: record.subject,
+                status: record.status,
+              }
+            : null,
+        ];
+      }),
+    );
   }
   async reconcile(account: string, user: string, key: string): Promise<string | null> {
     return (

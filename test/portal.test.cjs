@@ -515,13 +515,29 @@ test('servicio: creación idempotente, DTO estricto y aislamiento entre solicita
   const first = await create(body, key);
   assert.equal(first.status, 201);
   const { requestId } = await first.json();
-  assert.deepEqual(await (await create(body, key)).json(), { requestId });
+  assert.deepEqual(await (await create(body, key)).json(), {
+    requestId,
+    caseNumber: '00000001',
+    subject: 'Otras solicitudes',
+    status: 'En revisión',
+  });
   assert.equal((await create({ ...body, detail: 'Cambió' }, key)).status, 409);
   assert.equal((await create({ ...body, userId: randomUUID() })).status, 400);
   assert.equal((await create(body, 'invalid')).status, 400);
   assert.equal((await create(body, randomUUID(), a.accessToken, 'DEMO-B')).status, 403);
   assert.equal(first.headers.get('cache-control'),'no-store');
-  assert.deepEqual(await (await read('')).json(), { accountId: 'DEMO-A', requests: [{ requestId }], nextAfter: null });
+  assert.deepEqual(await (await read('')).json(), {
+    accountId: 'DEMO-A',
+    requests: [
+      {
+        requestId,
+        caseNumber: '00000001',
+        subject: 'Otras solicitudes',
+        status: 'En revisión',
+      },
+    ],
+    nextAfter: null,
+  });
   assert.deepEqual(await (await read('', b.accessToken)).json(), { accountId: 'DEMO-A', requests: [], nextAfter: null });
   assert.equal((await fetch(base + '/accounts/DEMO-B/requests', { headers: bearer(a.accessToken) })).status, 403);
   assert.equal((await read('?after=invalid')).status, 400);
@@ -531,7 +547,14 @@ test('servicio: creación idempotente, DTO estricto y aislamiento entre solicita
   assert.equal(other.status,201);
   const otherId = (await other.json()).requestId;
   assert.notEqual(otherId, requestId);
-  assert.deepEqual((await (await read('', b.accessToken)).json()).requests, [{ requestId: otherId }]);
+  assert.deepEqual((await (await read('', b.accessToken)).json()).requests, [
+    {
+      requestId: otherId,
+      caseNumber: '00000002',
+      subject: 'Otras solicitudes',
+      status: 'En revisión',
+    },
+  ]);
   assert.equal((await create({ ...body, orderIds: ['a02000000000001AAA'] })).status, 400);
   const selected = {
     ...body,
