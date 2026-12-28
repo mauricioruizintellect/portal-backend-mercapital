@@ -52,6 +52,7 @@ export class RequestsController {
         caseNumber: caseSummaries[item.requestId]?.caseNumber ?? null,
         subject: caseSummaries[item.requestId]?.subject ?? null,
         status: caseSummaries[item.requestId]?.status ?? null,
+        description: caseSummaries[item.requestId]?.description ?? null,
       })),
     };
   }

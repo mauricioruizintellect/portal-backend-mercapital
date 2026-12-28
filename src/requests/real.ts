@@ -41,7 +41,7 @@ export class SalesforceRequests extends RequestSource {
     const token = await this.api.authorize();
     const rows = await this.api.query(
       token,
-      `SELECT Id, CaseNumber, Subject, Status FROM Case WHERE Id IN (${canonicalIds.map((id) => `'${id}'`).join(',')})`,
+      `SELECT Id, CaseNumber, Subject, Status, Description FROM Case WHERE Id IN (${canonicalIds.map((id) => `'${id}'`).join(',')})`,
     );
     const result: CaseSummaryLookup = {};
     for (const row of rows) {
@@ -57,6 +57,7 @@ export class SalesforceRequests extends RequestSource {
         caseNumber: row.CaseNumber.trim(),
         subject: optionalText(row.Subject)?.trim() || null,
         status: optionalText(row.Status)?.trim() || null,
+        description: optionalText(row.Description)?.trim() || null,
       };
     }
     return result;

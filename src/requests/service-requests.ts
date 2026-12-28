@@ -49,6 +49,7 @@ export interface CaseSummary {
   caseNumber: string | null;
   subject: string | null;
   status: string | null;
+  description: string | null;
 }
 export interface CaseSummaryLookup {
   [requestId: string]: CaseSummary | null;

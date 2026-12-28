@@ -534,6 +534,7 @@ test('servicio: creación idempotente, DTO estricto y aislamiento entre solicita
         caseNumber: '00000001',
         subject: 'Otras solicitudes',
         status: 'En revisión',
+        description: 'Solicitud sintética',
       },
     ],
     nextAfter: null,
@@ -553,6 +554,7 @@ test('servicio: creación idempotente, DTO estricto y aislamiento entre solicita
       caseNumber: '00000002',
       subject: 'Otras solicitudes',
       status: 'En revisión',
+      description: 'Solicitud sintética',
     },
   ]);
   assert.equal((await create({ ...body, orderIds: ['a02000000000001AAA'] })).status, 400);

@@ -2066,7 +2066,8 @@
                           "requestId",
                           "caseNumber",
                           "subject",
-                          "status"
+                          "status",
+                          "description"
                         ],
                         "properties": {
                           "requestId": {
@@ -2081,6 +2082,10 @@
                             "nullable": true
                           },
                           "status": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "description": {
                             "type": "string",
                             "nullable": true
                           }
