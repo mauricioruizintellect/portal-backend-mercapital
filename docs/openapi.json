@@ -2044,7 +2044,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Referencias registradas localmente",
+            "description": "Solicitudes autorizadas con número, asunto y estado del caso consultados en Salesforce",
             "content": {
               "application/json": {
                 "schema": {
@@ -2063,11 +2063,26 @@
                       "items": {
                         "type": "object",
                         "required": [
-                          "requestId"
+                          "requestId",
+                          "caseNumber",
+                          "subject",
+                          "status"
                         ],
                         "properties": {
                           "requestId": {
                             "type": "string"
+                          },
+                          "caseNumber": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "subject": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string",
+                            "nullable": true
                           }
                         }
                       }
@@ -2134,12 +2149,27 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "requestId"
+                    "requestId",
+                    "caseNumber",
+                    "subject",
+                    "status"
                   ],
                   "properties": {
                     "requestId": {
                       "type": "string",
                       "pattern": "^500[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$"
+                    },
+                    "caseNumber": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "subject": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "nullable": true
                     }
                   }
                 }

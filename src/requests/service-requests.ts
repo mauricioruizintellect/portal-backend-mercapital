@@ -45,8 +45,17 @@ export interface RequestOptions {
   recentInvestments: RecentInvestment[];
   sourceLimitReached: boolean;
 }
+export interface CaseSummary {
+  caseNumber: string | null;
+  subject: string | null;
+  status: string | null;
+}
+export interface CaseSummaryLookup {
+  [requestId: string]: CaseSummary | null;
+}
 export abstract class RequestSource {
   abstract options(account: string): Promise<RequestOptions>;
+  abstract caseSummaries(requestIds: string[]): Promise<CaseSummaryLookup>;
   abstract create(
     account: string,
     user: string,

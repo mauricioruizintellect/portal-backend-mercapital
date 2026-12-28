@@ -2,7 +2,13 @@ import { digest } from '../auth/credentials';
 import { idPattern } from '../portfolio/portfolio';
 import { cutDate, id18 } from '../salesforce/real';
 import { Row, SalesforceTransport, unavailable } from '../salesforce/transport';
-import { NewServiceRequest, RequestOptions, RequestSource, typeOptions } from './service-requests';
+import type { CaseSummaryLookup } from './service-requests';
+import {
+  NewServiceRequest,
+  RequestOptions,
+  RequestSource,
+  typeOptions,
+} from './service-requests';
 
 function optionalText(v: unknown): string | null {
   if (v === null) return null;
@@ -23,6 +29,37 @@ export class SalesforceRequests extends RequestSource {
     });
     if (body.accountId !== id18(account) || body.userId !== user) throw unavailable();
     return body;
+  }
+  async caseSummaries(requestIds: string[]): Promise<CaseSummaryLookup> {
+    const ids = [...new Set(requestIds)];
+    if (ids.some((id) => !/^500[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/.test(id)))
+      throw unavailable();
+    if (!ids.length) return {};
+    if (ids.length > 50) throw unavailable();
+    const canonicalIds = ids.map(id18);
+    const allowed = new Set(canonicalIds);
+    const token = await this.api.authorize();
+    const rows = await this.api.query(
+      token,
+      `SELECT Id, CaseNumber, Subject, Status FROM Case WHERE Id IN (${canonicalIds.map((id) => `'${id}'`).join(',')})`,
+    );
+    const result: CaseSummaryLookup = {};
+    for (const row of rows) {
+      if (
+        typeof row.Id !== 'string' ||
+        !idPattern.test(row.Id) ||
+        !allowed.has(id18(row.Id)) ||
+        typeof row.CaseNumber !== 'string' ||
+        !row.CaseNumber.trim()
+      )
+        throw unavailable();
+      result[id18(row.Id)] = {
+        caseNumber: row.CaseNumber.trim(),
+        subject: optionalText(row.Subject)?.trim() || null,
+        status: optionalText(row.Status)?.trim() || null,
+      };
+    }
+    return result;
   }
   async create(
     account: string,
