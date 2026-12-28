@@ -21,7 +21,7 @@ Registrar aquí decisiones y referencias a la bóveda de secretos. Entregar cred
 | Liquidez | Wrapper preparado en `formularioMerca` (rama `feature/apex-rest-liquidez-portafolio`, commit `556b555`), sin permission set ni manifiesto y sin lado NestJS. |
 | Fecha de corte | `cutDate` llega como `YYYY-MM-DD` sin zona. La versión anterior entregaba instantes UTC. |
 | Cuota y latencia | Cada consulta emite un token y ejecuta Apex (resumen y liquidez). Medir latencia con datos reales, valorar caché de token y límites de la organización. |
-| Servicio al cliente: datos de caso | NestJS consulta `Case.CaseNumber`, `Case.Subject` y `Case.Status` con SOQL de solo lectura por los IDs ya vinculados a la cuenta/sesión en `request_submissions`. El usuario de integración debe tener permiso de lectura sobre Case y esos campos. Confirmar esos permisos en UAT; el portal no muestra el ID de Salesforce como número de caso. |
+| Servicio al cliente: datos de caso | NestJS consulta `Case.CaseNumber`, `Case.Subject`, `Case.Status` y `Case.Description` con SOQL de solo lectura por los IDs ya vinculados a la cuenta/sesión en `request_submissions`. El usuario de integración debe tener permiso de lectura sobre Case y esos campos. Confirmar esos permisos en UAT; el portal no muestra el ID de Salesforce como número de caso. |
 
 ## Postmark y web
 

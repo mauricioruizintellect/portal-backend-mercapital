@@ -15,6 +15,7 @@ export class MockRequests extends RequestSource {
       caseNumber: string;
       subject: string;
       status: string;
+      description: string;
     }
   >();
   async create(
@@ -34,6 +35,7 @@ export class MockRequests extends RequestSource {
       caseNumber: String(index).padStart(8, '0'),
       subject: body.requestType,
       status: 'En revisión',
+      description: body.detail,
     });
     return id;
   }
@@ -48,6 +50,7 @@ export class MockRequests extends RequestSource {
                 caseNumber: record.caseNumber,
                 subject: record.subject,
                 status: record.status,
+                description: record.description,
               }
             : null,
         ];
