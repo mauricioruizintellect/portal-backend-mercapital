@@ -88,6 +88,7 @@ Para la futura producción se utilizará `DEPLOYMENT_TARGET=docker`, `DATABASE_U
 
 ## Guías
 
+- [Guía para iniciar backend, frontend y Docker](docs/GUIA_INICIO_LOCAL.md).
 - [Registro de desarrollos por entrega](docs/desarrollos/README.md).
 - [Contrato OpenAPI](docs/openapi.json) y [guía de integración React y Kotlin](docs/clientes.md).
 - [Operación en Ubuntu, artefacto, respaldos y restauración](ops/OPERACION.md).
