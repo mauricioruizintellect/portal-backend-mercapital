@@ -83,6 +83,33 @@ export class Passwords implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  async bootstrapAdmin(email: string) {
+    await this.db.transaction(async (c) => {
+      const found = await c.query(
+        'SELECT id,role,active,password_hash FROM users WHERE email=$1 FOR UPDATE',
+        [email],
+      );
+      const user = found.rows[0];
+      if (!user || user.role !== 'client' || !user.active || !user.password_hash)
+        throw new ConflictException('BOOTSTRAP_ADMIN_NOT_ALLOWED');
+      await c.query('DELETE FROM account_links WHERE user_id=$1', [user.id]);
+      await c.query("UPDATE users SET role='admin',otp_enabled=false WHERE id=$1", [user.id]);
+      await audit(c, 'admin.bootstrapped', user.id);
+      await audit(c, 'otp.disabled', user.id);
+    });
+  }
+
+  async setAdminOtp(email: string, enabled: boolean) {
+    await this.db.transaction(async (c) => {
+      const updated = await c.query(
+        "UPDATE users SET otp_enabled=$2 WHERE email=$1 AND active AND role='admin' RETURNING id",
+        [email, enabled],
+      );
+      if (!updated.rowCount) throw new ConflictException('ADMIN_NOT_FOUND');
+      await audit(c, enabled ? 'otp.enabled' : 'otp.disabled', updated.rows[0].id);
+    });
+  }
+
   async recover(email: string, ip: string) {
     await this.limits.check('recover', 'ip', ip);
     await this.limits.check('recover', 'account', email);
