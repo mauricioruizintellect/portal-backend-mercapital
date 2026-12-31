@@ -12,13 +12,24 @@ async function main() {
     [action, address, account] = args;
   const email = address?.trim().toLowerCase();
   const needsAccount = ['invite', 'link', 'unlink'].includes(action ?? '');
+  const needsOtpChoice = action === 'set-admin-otp';
+  const actions = [
+    'invite',
+    'invite-admin',
+    'bootstrap-admin',
+    'set-admin-otp',
+    'deactivate',
+    'link',
+    'unlink',
+  ];
   if (
     !email ||
     !isEmail(email) ||
     email.length > 254 ||
-    !['invite', 'invite-admin', 'deactivate', 'link', 'unlink'].includes(action ?? '') ||
-    args.length !== (needsAccount ? 3 : 2) ||
-    (needsAccount && (!account || !accountPattern.test(account)))
+    !actions.includes(action ?? '') ||
+    args.length !== (needsAccount || needsOtpChoice ? 3 : 2) ||
+    (needsAccount && (!account || !accountPattern.test(account))) ||
+    (needsOtpChoice && !['on', 'off'].includes(account ?? ''))
   )
     throw new Error('argumentos');
   const app = await NestFactory.createApplicationContext(AppModule, {
@@ -28,6 +39,9 @@ async function main() {
   try {
     if (action === 'invite') await app.get(Passwords).invite(email, account!);
     else if (action === 'invite-admin') await app.get(Passwords).inviteAdmin(email);
+    else if (action === 'bootstrap-admin') await app.get(Passwords).bootstrapAdmin(email);
+    else if (action === 'set-admin-otp')
+      await app.get(Passwords).setAdminOtp(email, account === 'on');
     else
       await app.get(Database).transaction(async (c) => {
         const found = await c.query('SELECT id,role,active FROM users WHERE email=$1 FOR UPDATE', [

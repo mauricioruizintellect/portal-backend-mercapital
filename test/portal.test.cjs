@@ -721,6 +721,21 @@ test('perfiles: cambiar rol revoca sesiones, refresh y desafíos pendientes',asy
  assert.equal((await (await fetch(base+'/auth/me',{headers:bearer(newTokens.accessToken)})).json()).role,'client');
 });
 
+test('bootstrap Admin: convierte una cuenta Cliente local y permite entrar sin OTP solo a esa cuenta',async()=>{
+ const email=await setup('DEMO-A');
+ await app.get(Passwords).bootstrapAdmin(email);
+ const user=(await db.pool.query('SELECT id,role,otp_enabled FROM users WHERE email=$1',[email])).rows[0];
+ assert.equal(user.role,'admin');assert.equal(user.otp_enabled,false);
+ assert.equal((await db.pool.query('SELECT count(*) AS n FROM account_links WHERE user_id=$1',[user.id])).rows[0].n,'0');
+ const before=mailbox.filter(item=>item.to===email&&item.kind==='otp').length;
+ const response=await post('login',{email,password,client:'web'},{origin});
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{authenticated:true});
+ assert.equal(mailbox.filter(item=>item.to===email&&item.kind==='otp').length,before);
+ const cookies=response.headers.getSetCookie().map(item=>item.split(';')[0]).join('; ');
+ const identity=await fetch(base+'/auth/me',{headers:{cookie:cookies}});
+ assert.equal((await identity.json()).role,'admin');
+});
+
 test('cuenta única: invitaciones concurrentes no cambian ni agregan una segunda cuenta',async()=>{
  const email='single'+(++seq)+'@example.test',passwords=app.get(Passwords);
  const before=mailbox.length;
@@ -755,6 +770,15 @@ test('CLI: alta Admin sin cuenta y vínculo Cliente sin reemplazos',async()=>{
   command('unlink',email,'DEMO-A');assert.throws(()=>command('link',email,'DEMO-B'));command('link',email,'DEMO-A');
   assert.throws(()=>command('invite-admin',email));
   assert.equal((await db.pool.query('SELECT account_id,active FROM account_links WHERE user_id=(SELECT id FROM users WHERE email=$1)',[email])).rows[0].account_id,'DEMO-A');
+  const bootstrapEmail=await setup('DEMO-B');
+  command('bootstrap-admin',bootstrapEmail);
+  let bootstrapped=(await db.pool.query('SELECT id,role,otp_enabled FROM users WHERE email=$1',[bootstrapEmail])).rows[0];
+  assert.equal(bootstrapped.role,'admin');assert.equal(bootstrapped.otp_enabled,false);
+  assert.equal((await db.pool.query('SELECT count(*) AS n FROM account_links WHERE user_id=$1',[bootstrapped.id])).rows[0].n,'0');
+  command('set-admin-otp',bootstrapEmail,'on');
+  bootstrapped=(await db.pool.query('SELECT otp_enabled FROM users WHERE email=$1',[bootstrapEmail])).rows[0];
+  assert.equal(bootstrapped.otp_enabled,true);
+  assert.throws(()=>command('set-admin-otp',email,'off'));
   const real15='001Su00000AbCdE',real18='001Su00000AbCdEIAV';
   const idEmail=await setup(real15);
   command('link',idEmail,real18);command('unlink',idEmail,real15);

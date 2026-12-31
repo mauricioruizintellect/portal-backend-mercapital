@@ -33,7 +33,7 @@ export class OtpLogin implements OnModuleInit {
     await this.limits.check('login', 'ip', ip);
     await this.limits.check('login', 'account', email);
     const found = await this.db.pool.query(
-      'SELECT id,password_hash FROM users WHERE email=$1 AND active',
+      'SELECT id,password_hash,otp_enabled FROM users WHERE email=$1 AND active',
       [email],
     );
     const user = found.rows[0];
@@ -44,7 +44,7 @@ export class OtpLogin implements OnModuleInit {
     }
     return this.db.transaction(async (c) => {
       const valid = await c.query(
-        'SELECT id FROM users WHERE id=$1 AND active AND password_hash=$2 FOR UPDATE',
+        'SELECT id,otp_enabled FROM users WHERE id=$1 AND active AND password_hash=$2 FOR UPDATE',
         [user.id, user.password_hash],
       );
       if (!valid.rowCount) throw new UnauthorizedException();
@@ -53,6 +53,13 @@ export class OtpLogin implements OnModuleInit {
           await argon2.hash(password, passwordOptions),
           user.id,
         ]);
+      }
+      if (!valid.rows[0].otp_enabled) {
+        await audit(c, 'session.created', user.id);
+        return {
+          authenticated: true as const,
+          tokens: await this.sessions.issue(c, user.id, client),
+        };
       }
       const challenge = token();
       const code = otp();
@@ -64,7 +71,7 @@ export class OtpLogin implements OnModuleInit {
       );
       await this.mail.send(email, 'otp', code);
       await audit(c, 'otp.issued', user.id);
-      return { challenge, expiresIn: 300 };
+      return { authenticated: false as const, challenge, expiresIn: 300 };
     });
   }
 

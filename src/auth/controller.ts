@@ -51,9 +51,16 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  login(@Body() dto: LoginDto, @Req() req: Request) {
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     if (dto.client === 'web') trustedOrigin(req, this.config);
-    return this.loginFlow.login(dto.email, dto.password, dto.client, ipOf(req));
+    const result = await this.loginFlow.login(dto.email, dto.password, dto.client, ipOf(req));
+    if (!result.authenticated) return result;
+    const delivered = deliver(res, dto.client, result.tokens);
+    return dto.client === 'web' ? { authenticated: true } : { authenticated: true, ...delivered };
   }
   @Public()
   @Post('otp/resend')
